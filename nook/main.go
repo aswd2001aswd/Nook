@@ -90,6 +90,7 @@ func main() {
 	files.mountMu = &host.mu
 	auth.setSambaPasswordSync(host.syncSambaPassword)
 	sampler := startSampler()
+	updates := newUpdateManager()
 
 	mux := http.NewServeMux()
 
@@ -102,6 +103,8 @@ func main() {
 	// everything below requires a session
 	p := auth.require
 	mux.HandleFunc("GET /api/stats", p(sampler.handle))
+	mux.HandleFunc("GET /api/update/status", p(updates.statusHandler))
+	mux.HandleFunc("POST /api/update", p(updates.updateHandler))
 
 	mux.HandleFunc("GET /api/containers", p(docker.listHandler))
 	mux.HandleFunc("POST /api/containers/{id}/{action}", p(docker.actionHandler))

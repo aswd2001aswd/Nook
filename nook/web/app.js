@@ -106,6 +106,7 @@ async function viewHome() {
   state.networkHistory = [];
   main().innerHTML = `<div class="head home-head">
       <div><div class="eyebrow">YOUR HOME SERVER</div><h1>Welcome home, ${esc(state.user)}</h1><div class="hostline"><i class="online-dot"></i><span id="host">Loading server...</span></div></div>
+      <button class="btn" type="button" data-act="nook-update">↻ Update Nook</button>
     </div>
     <div id="band"></div><div id="networkGraph"></div><div id="meta" class="meta"></div>
     <div class="section-heading"><div><h2>Applications</h2><p class="sub">Your services, ready when you are.</p></div><button class="btn" data-nav="store">Browse app store</button></div>
@@ -738,6 +739,58 @@ async function editTextFile(path, name) {
   });
 }
 
+/* ---------- updates ---------- */
+async function monitorNookUpdate() {
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<div class="install-monitor">
+    <div class="row"><h2>Updating Nook</h2><b id="updatePhaseIcon">↻</b></div>
+    <p id="updatePhase" class="sub" aria-live="polite">Preparing update</p>
+    <pre id="updateOutput" hidden></pre>
+  </div>`;
+  dlg.showModal();
+
+  try {
+    await api('POST', '/api/update');
+  } catch (err) {
+    $('#updatePhase').textContent = err.message;
+    $('#updatePhase').classList.add('install-error');
+    return;
+  }
+
+  while (true) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    let status;
+    try {
+      status = await api('GET', '/api/update/status');
+    } catch (_) {
+      continue;
+    }
+    $('#updatePhase').textContent = status.phase || 'Updating';
+    if (status.output) {
+      $('#updateOutput').hidden = false;
+      $('#updateOutput').textContent = status.output;
+    }
+    if (status.status === 'completed') {
+      toast(status.commit ? `Nook updated to ${status.commit}.` : 'Nook updated.');
+      if (dlg.open) dlg.close();
+      setTimeout(() => location.reload(), 1200);
+      return;
+    }
+    if (status.status === 'failed') {
+      $('#updatePhase').textContent = status.error || 'Update failed.';
+      $('#updatePhase').classList.add('install-error');
+      const closeButton = document.createElement('button');
+      closeButton.className = 'btn sm';
+      closeButton.type = 'button';
+      closeButton.dataset.act = 'close';
+      closeButton.textContent = 'Close';
+      closeButton.style.alignSelf = 'flex-end';
+      dlg.querySelector('.install-monitor').appendChild(closeButton);
+      return;
+    }
+  }
+}
+
 /* ---------- prompts ---------- */
 function ask(title, label, value, cta) {
   return new Promise((resolve) => {
@@ -774,6 +827,11 @@ document.addEventListener('click', async (e) => {
   try {
     switch (d.act) {
       case 'close': return $('#dlg').close();
+      case 'nook-update':
+        if (await confirmBox('Update Nook?', 'Nook will download the latest source, build a new binary, and restart the Nook service. The dashboard will reconnect automatically.', 'Update Nook')) {
+          return monitorNookUpdate();
+        }
+        return;
       case 'install-logs': {
         const output = $('#installOutput');
         output.hidden = !output.hidden;

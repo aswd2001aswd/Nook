@@ -86,7 +86,7 @@ td.act { text-align: right; white-space: nowrap; }
 .notice { border-left: 4px solid var(--amber); color: var(--muted); }
 .notice b { color: var(--ink); }
 .form-card { display: flex; flex-direction: column; gap: 14px; max-width: 640px; }
-.form-card input[type=text], .form-card input[type=file], .form-card textarea { background: var(--fog); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+.form-card input[type=text], .form-card input[type=password], .form-card input[type=file], .form-card textarea, .form-card select { background: var(--fog); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
 .form-card textarea { resize: vertical; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
 .form-card .check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .form-card button { align-self: flex-start; }
@@ -228,10 +228,37 @@ main { max-width: 1500px; padding: 36px clamp(20px, 4vw, 56px) 70px; }
 .metric-icon.storage { background: rgba(229, 168, 57, .15); color: var(--amber); }
 .band .v { overflow: hidden; margin: 0 0 13px; font-size: clamp(18px, 2vw, 25px); letter-spacing: -.035em; text-overflow: ellipsis; white-space: nowrap; }
 .band .v small { font-size: 11px; letter-spacing: 0; }
+.disk-usage-list { display: flex; flex-direction: column; gap: 12px; max-height: 205px; overflow-y: auto; padding-right: 3px; }
+.disk-usage-row { display: flex; flex-direction: column; gap: 5px; }
+.disk-usage-label { display: flex; align-items: baseline; justify-content: space-between; gap: 9px; font-size: 11px; }
+.disk-usage-label span { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.disk-usage-label b { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; }
+.disk-usage-detail { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.disk-empty { color: var(--muted); font-size: 12px; }
 .gauge { height: 5px; background: var(--line); }
 .gauge i { background: var(--harbor); }
 .meta { gap: 8px; margin: 0 0 32px; font-size: 11px; }
 .meta span { padding: 5px 10px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel); }
+.network-graph-card {
+  margin: 0 0 14px; padding: 17px 19px 13px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel); box-shadow: var(--shadow);
+}
+.network-graph-card .section-heading { margin-bottom: 4px; }
+.network-chart { display: block; width: 100%; height: auto; overflow: visible; }
+.network-gridline { stroke: var(--line); stroke-width: 1; }
+.network-line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.network-point { stroke: var(--panel); stroke-width: 2; }
+.network-line.download { stroke: var(--harbor); }
+.network-line.upload { stroke: var(--moss); }
+.network-point.download-point { fill: var(--harbor); }
+.network-point.upload-point { fill: var(--moss); }
+.network-legend .download-key { background: var(--harbor); }
+.network-legend .upload-key { background: var(--moss); }
+.network-axis-label { fill: var(--muted); font: 10px var(--font); }
+.network-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--muted); font-size: 11px; }
+.network-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.network-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.network-legend b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
 .section-heading h2 { margin-bottom: 3px; }
 .section-heading .sub { margin: 0; font-size: 12px; }
@@ -268,7 +295,7 @@ tbody tr:hover { background: rgba(71, 120, 239, .035); }
 .card h3 { font-size: 16px; }
 .card p { font-size: 13px; }
 .form-card { padding: 22px; gap: 15px; }
-.form-card input[type=text], .form-card input[type=file], .form-card textarea,
+.form-card input[type=text], .form-card input[type=password], .form-card input[type=file], .form-card textarea, .form-card select,
 input[type=text], input[type=password] {
   border-color: var(--line); border-radius: 10px; background: var(--fog);
 }
@@ -333,6 +360,7 @@ dialog .form-card { max-width: none; margin: 0; box-shadow: none; }
 }
 
 .files-head { align-items: flex-end; }
+.files-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .files-head h1 { margin: 3px 0 5px; }
 .files-head .sub { margin: 0; font-size: 13px; }
 .file-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 18px; align-items: start; }
@@ -382,6 +410,17 @@ dialog .form-card { max-width: none; margin: 0; box-shadow: none; }
 .file-detail b { overflow: hidden; font-size: 11px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .file-detail small { color: var(--muted); font-size: 9px; }
 .file-actions { display: flex; align-items: center; gap: 1px; flex: none; }
+.shared-folders { margin-top: 28px; }
+.file-context-menu {
+  position: fixed; z-index: 20; display: flex; min-width: 180px; flex-direction: column; padding: 5px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow);
+}
+.file-context-menu[hidden] { display: none; }
+.file-context-menu button {
+  padding: 9px 11px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+  cursor: pointer; text-align: left; font: inherit; font-size: 12px;
+}
+.file-context-menu button:hover, .file-context-menu button:focus-visible { background: var(--fog); color: var(--harbor); outline: none; }
 .icon-button {
   display: inline-grid; place-items: center; width: 26px; height: 28px; padding: 0; border: 0; border-radius: 7px;
   background: transparent; color: var(--muted); cursor: pointer; font-size: 14px;

@@ -21,6 +21,179 @@ func TestMountSlugIsSafeAndUnique(t *testing.T) {
 	}
 }
 
+func TestValidateNetworkMountRequests(t *testing.T) {
+	tests := []struct {
+		name    string
+		request networkMountRequest
+		wantErr bool
+	}{
+		{
+			name: "NFS",
+			request: networkMountRequest{
+				Name: "Media", Type: "nfs", Server: "nas.local", RemotePath: "/exports/media", ReadOnly: true,
+			},
+		},
+		{
+			name: "SMB credentials",
+			request: networkMountRequest{
+				Name: "Backups", Type: "smb", Server: "192.168.1.5", RemotePath: "backup",
+				Username: "nook", Password: "comma,and=equals",
+			},
+		},
+		{
+			name: "SMB guest",
+			request: networkMountRequest{
+				Name: "Public", Type: "smb", Server: "nas.local", RemotePath: "public", Guest: true,
+			},
+		},
+		{
+			name: "NFS traversal",
+			request: networkMountRequest{
+				Name: "Bad", Type: "nfs", Server: "nas.local", RemotePath: "/exports/../etc",
+			},
+			wantErr: true,
+		},
+		{
+			name: "SMB password newline",
+			request: networkMountRequest{
+				Name: "Bad", Type: "smb", Server: "nas.local", RemotePath: "public",
+				Username: "nook", Password: "pass\nusername=other",
+			},
+			wantErr: true,
+		},
+		{
+			name: "invalid server",
+			request: networkMountRequest{
+				Name: "Bad", Type: "nfs", Server: "nas.local\nAfter=evil", RemotePath: "/exports/media",
+			},
+			wantErr: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			spec, err := validateNetworkMountRequest(test.request)
+			if (err != nil) != test.wantErr {
+				t.Fatalf("validateNetworkMountRequest() error = %v, wantErr %v", err, test.wantErr)
+			}
+			if err == nil && (spec.record.ID == "" || spec.record.Source == "") {
+				t.Fatalf("valid request produced incomplete mount spec: %#v", spec)
+			}
+		})
+	}
+}
+
+func TestNetworkMountLifecycleAndPrivateSMBCredentials(t *testing.T) {
+	root := t.TempDir()
+	filesRoot := filepath.Join(root, "files")
+	dataDir := filepath.Join(root, "data")
+	systemdDir := filepath.Join(root, "systemd")
+	for _, dir := range []string{filesRoot, dataDir, systemdDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := &HostManager{
+		dataDir: dataDir, filesRoot: filesRoot, systemdDir: systemdDir,
+		run: func(_ context.Context, _, name string, _ ...string) (string, error) {
+			switch name {
+			case "systemd-escape":
+				return `home-Network-media\x2d123.mount`, nil
+			case "systemctl":
+				return "", nil
+			default:
+				t.Fatalf("unexpected command %q", name)
+				return "", nil
+			}
+		},
+	}
+
+	request := networkMountRequest{
+		Name: "Media", Type: "smb", Server: "nas.local", RemotePath: "media",
+		Username: "nook", Password: "secret,with=punctuation", ReadOnly: true,
+	}
+	spec, err := validateNetworkMountRequest(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.mountNetworkShare(spec); err != nil {
+		t.Fatal(err)
+	}
+	records, err := readNetworkMountRecords(h.networkMountsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := records[spec.record.ID]
+	if record.CredentialFile == "" {
+		t.Fatal("SMB credential file path was not recorded")
+	}
+	if info, err := os.Stat(record.CredentialFile); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("credential file mode = %v, err = %v; want 0600", info, err)
+	}
+	credentials, err := os.ReadFile(record.CredentialFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(credentials), "password=secret,with=punctuation\n") {
+		t.Fatalf("credentials file does not contain the configured password")
+	}
+	state, err := os.ReadFile(h.networkMountsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit, err := os.ReadFile(filepath.Join(systemdDir, record.Unit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range [][]byte{state, unit} {
+		if strings.Contains(string(content), request.Password) {
+			t.Fatal("SMB password was persisted in the mount state or systemd unit")
+		}
+	}
+	if !strings.Contains(string(unit), "Type=cifs") || !strings.Contains(string(unit), "WantedBy=remote-fs.target") {
+		t.Fatalf("SMB mount unit is incomplete:\n%s", unit)
+	}
+
+	response := httptest.NewRecorder()
+	h.networkMountsHandler(response, httptest.NewRequest(http.MethodGet, "/api/network-mounts", nil))
+	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), request.Password) {
+		t.Fatalf("network mount listing leaked credentials or failed: %d %s", response.Code, response.Body.String())
+	}
+	if err := h.unmountNetworkShare(spec.record.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(record.CredentialFile); !os.IsNotExist(err) {
+		t.Fatalf("credentials file remains after unmount: %v", err)
+	}
+	records, err = readNetworkMountRecords(h.networkMountsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := records[spec.record.ID]; exists {
+		t.Fatal("network mount record remains after unmount")
+	}
+
+	nfsSpec, err := validateNetworkMountRequest(networkMountRequest{
+		Name: "Exports", Type: "nfs", Server: "nas.local", RemotePath: "/exports/media",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.mountNetworkShare(nfsSpec); err != nil {
+		t.Fatal(err)
+	}
+	nfsRecord := filepath.Join(systemdDir, `home-Network-media\x2d123.mount`)
+	nfsUnit, err := os.ReadFile(nfsRecord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(nfsUnit), `What="nas.local:/exports/media"`) || !strings.Contains(string(nfsUnit), "Type=nfs") {
+		t.Fatalf("NFS mount unit is incomplete:\n%s", nfsUnit)
+	}
+	if err := h.unmountNetworkShare(nfsSpec.record.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSambaIncludeIsIdempotentAndRemovable(t *testing.T) {
 	config := []byte("[global]\n   workgroup = WORKGROUP\n\n[homes]\n")
 	include := "include = /etc/samba/nook-shares.conf"
@@ -169,6 +342,13 @@ func TestSharePathStaysWithinAllowedRoots(t *testing.T) {
 	if err != nil || got != inside {
 		t.Fatalf("sharePath(%q) = %q, %v", inside, got, err)
 	}
+	got, err = h.sharePath("media")
+	if err != nil || got != inside {
+		t.Fatalf("sharePath(%q) = %q, %v", "media", got, err)
+	}
+	if _, err := h.sharePath("../../outside"); err == nil {
+		t.Fatal("relative path outside Files root was accepted")
+	}
 	if _, err := h.sharePath(outside); err == nil {
 		t.Fatal("outside folder was accepted")
 	}
@@ -225,6 +405,118 @@ func TestPersistentMountLifecycleUsesSystemdWithoutFormatting(t *testing.T) {
 	}
 	if _, err := os.Stat(unit); !os.IsNotExist(err) {
 		t.Fatalf("mount unit still exists: %v", err)
+	}
+}
+
+func TestDiskListProtectsRootDiskAndListsUnformattedPartitions(t *testing.T) {
+	output := `{"blockdevices":[
+		{"path":"/dev/sda","type":"disk","children":[
+			{"path":"/dev/sda1","type":"part","size":"100G","fstype":"ext4","uuid":"root-uuid","mountpoints":["/"]},
+			{"path":"/dev/sda2","type":"part","size":"100G","fstype":"ext4","uuid":"data-uuid","mountpoints":[null]}
+		]},
+		{"path":"/dev/sdb","type":"disk","children":[
+			{"path":"/dev/sdb1","type":"part","size":"64G","fstype":null,"uuid":null,"mountpoints":[null]}
+		]}
+	]}`
+	h := &HostManager{
+		dataDir: t.TempDir(),
+		run: func(_ context.Context, _, name string, _ ...string) (string, error) {
+			if name != "lsblk" {
+				t.Fatalf("unexpected command %q", name)
+			}
+			return output, nil
+		},
+	}
+	disks, err := h.diskList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byDevice := make(map[string]MountDisk, len(disks))
+	for _, disk := range disks {
+		byDevice[disk.Device] = disk
+	}
+	if !byDevice["/dev/sda1"].RootDisk || byDevice["/dev/sda1"].CanFormat {
+		t.Fatalf("root partition was not protected: %#v", byDevice["/dev/sda1"])
+	}
+	if !byDevice["/dev/sda2"].RootDisk || byDevice["/dev/sda2"].CanFormat {
+		t.Fatalf("partition sharing the root disk was not protected: %#v", byDevice["/dev/sda2"])
+	}
+	if byDevice["/dev/sdb1"].FS != "" || byDevice["/dev/sdb1"].CanMount || !byDevice["/dev/sdb1"].CanFormat {
+		t.Fatalf("unformatted partition state = %#v", byDevice["/dev/sdb1"])
+	}
+}
+
+func TestFormatDiskBlocksRootAndMountedPartitions(t *testing.T) {
+	output := `{"blockdevices":[
+		{"path":"/dev/sda","type":"disk","children":[
+			{"path":"/dev/sda1","type":"part","size":"100G","fstype":"ext4","uuid":"root-uuid","mountpoints":["/"]},
+			{"path":"/dev/sda2","type":"part","size":"100G","fstype":"ext4","uuid":"data-uuid","mountpoints":[null]}
+		]},
+		{"path":"/dev/sdb","type":"disk","children":[
+			{"path":"/dev/sdb1","type":"part","size":"64G","fstype":"ext4","uuid":"mounted-uuid","mountpoints":["/mnt/backup"]}
+		]}
+	]}`
+	var formatted bool
+	h := &HostManager{
+		dataDir: t.TempDir(),
+		run: func(_ context.Context, _, name string, _ ...string) (string, error) {
+			if name == "lsblk" {
+				return output, nil
+			}
+			if strings.HasPrefix(name, "mkfs.") {
+				formatted = true
+			}
+			return "", nil
+		},
+	}
+	for _, device := range []string{"/dev/sda1", "/dev/sda2", "/dev/sdb1", "/dev/sdz99"} {
+		if err := h.formatDisk(device); !errors.Is(err, errDiskNotFormatable) {
+			t.Errorf("formatDisk(%q) error = %v, want protected-partition error", device, err)
+		}
+	}
+	if formatted {
+		t.Fatal("mkfs was invoked for a protected or unavailable partition")
+	}
+}
+
+func TestFormatDiskFormatsOnlySelectedUnformattedPartitionAsExt4(t *testing.T) {
+	output := `{"blockdevices":[{"path":"/dev/sdb","type":"disk","children":[{"path":"/dev/sdb1","type":"part","size":"64G","fstype":null,"uuid":null,"mountpoints":[null]}]}]}`
+	var gotInput, gotName string
+	var gotArgs []string
+	h := &HostManager{
+		dataDir: t.TempDir(),
+		run: func(_ context.Context, input, name string, args ...string) (string, error) {
+			if name == "lsblk" {
+				return output, nil
+			}
+			gotInput, gotName, gotArgs = input, name, args
+			return "", nil
+		},
+	}
+	if err := h.formatDisk("/dev/sdb1"); err != nil {
+		t.Fatal(err)
+	}
+	if gotName != "mkfs.ext4" || strings.Join(gotArgs, " ") != "/dev/sdb1" || gotInput != "y\n" {
+		t.Fatalf("format command = %s %v with stdin %q", gotName, gotArgs, gotInput)
+	}
+}
+
+func TestFormatHandlerRejectsUnsupportedFilesystem(t *testing.T) {
+	called := false
+	h := &HostManager{
+		run: func(context.Context, string, string, ...string) (string, error) {
+			called = true
+			return "", nil
+		},
+	}
+	body, err := json.Marshal(map[string]string{"device": "/dev/sdb1", "filesystem": "xfs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := httptest.NewRecorder()
+	h.formatHandler(res, httptest.NewRequest(http.MethodPost, "/api/disks/format", strings.NewReader(string(body))))
+	if res.Code != http.StatusBadRequest || called {
+		t.Fatalf("format response = %d, command called = %v, body = %s", res.Code, called, res.Body.String())
 	}
 }
 

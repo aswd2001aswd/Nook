@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"unicode/utf8"
 )
@@ -19,7 +20,10 @@ var errOutside = errors.New("That path is outside the shared folder.")
 const maxEditableFileSize = 1 << 20
 
 // Files is a file manager confined to one root directory.
-type Files struct{ root string }
+type Files struct {
+	root    string
+	mountMu *sync.Mutex
+}
 
 func newFiles(root string) (*Files, error) {
 	abs, err := filepath.Abs(root)
@@ -413,7 +417,54 @@ func (f *Files) mkdirHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+func (f *Files) createHandler(w http.ResponseWriter, r *http.Request) {
+	b, ok := readBody(w, r)
+	if !ok {
+		return
+	}
+	if !validName(b.Name) {
+		writeErr(w, http.StatusBadRequest, "File names can't contain slashes.")
+		return
+	}
+	if !isEditableFile(b.Name) {
+		writeErr(w, http.StatusBadRequest, "Choose a supported text file extension, such as .txt or .md.")
+		return
+	}
+	dir, err := f.resolve(b.Path)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		writeErr(w, http.StatusNotFound, "Folder not found.")
+		return
+	}
+	dst, err := f.resolve(path.Join(b.Path, b.Name))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	file, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		writeErr(w, http.StatusConflict, "A file or folder with that name already exists.")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Could not create the file.")
+		return
+	}
+	if err := file.Close(); err != nil {
+		os.Remove(dst)
+		writeErr(w, http.StatusInternalServerError, "Could not create the file.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 func (f *Files) renameHandler(w http.ResponseWriter, r *http.Request) {
+	unlock := f.lockMounts()
+	defer unlock()
 	b, ok := readBody(w, r)
 	if !ok {
 		return
@@ -425,6 +476,15 @@ func (f *Files) renameHandler(w http.ResponseWriter, r *http.Request) {
 	src, err := f.resolve(b.Path)
 	if err != nil || src == f.root {
 		writeErr(w, 400, "Can't rename that.")
+		return
+	}
+	mounted, err := hasMountPointAtOrBelow(src)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Could not safely check for mounted filesystems.")
+		return
+	}
+	if mounted {
+		writeErr(w, 400, "Can't rename a folder that contains a mounted filesystem.")
 		return
 	}
 	dst, err := f.resolve(path.Join(path.Dir("/"+b.Path), b.Name))
@@ -444,9 +504,20 @@ func (f *Files) renameHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Files) deleteHandler(w http.ResponseWriter, r *http.Request) {
+	unlock := f.lockMounts()
+	defer unlock()
 	p, err := f.resolve(r.URL.Query().Get("path"))
 	if err != nil || p == f.root {
 		writeErr(w, 400, "Can't delete that.")
+		return
+	}
+	mounted, err := hasMountPointAtOrBelow(p)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Could not safely check for mounted filesystems.")
+		return
+	}
+	if mounted {
+		writeErr(w, 400, "Can't delete a folder that contains a mounted filesystem.")
 		return
 	}
 	if err := os.RemoveAll(p); err != nil {
@@ -454,4 +525,36 @@ func (f *Files) deleteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (f *Files) lockMounts() func() {
+	if f.mountMu == nil {
+		return func() {}
+	}
+	f.mountMu.Lock()
+	return f.mountMu.Unlock
+}
+
+func hasMountPointAtOrBelow(target string) (bool, error) {
+	data, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		return false, err
+	}
+	return mountPointAtOrBelow(target, data), nil
+}
+
+func mountPointAtOrBelow(target string, data []byte) bool {
+	target = filepath.Clean(target)
+	unescape := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 5 {
+			continue
+		}
+		mountpoint := filepath.Clean(unescape.Replace(fields[4]))
+		if mountpoint == target || strings.HasPrefix(mountpoint, target+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }

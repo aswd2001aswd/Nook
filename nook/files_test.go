@@ -53,6 +53,85 @@ func TestFilesTextReadAndSave(t *testing.T) {
 	}
 }
 
+func TestFilesCreateTextFileWithoutOverwriting(t *testing.T) {
+	root := t.TempDir()
+	files, err := newFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	request := func(name string) *httptest.ResponseRecorder {
+		t.Helper()
+		body, err := json.Marshal(pathBody{Path: "Documents", Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := httptest.NewRecorder()
+		files.createHandler(res, httptest.NewRequest(http.MethodPost, "/api/files/create", bytes.NewReader(body)))
+		return res
+	}
+	if err := os.Mkdir(filepath.Join(root, "Documents"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if res := request("notes.md"); res.Code != http.StatusOK {
+		t.Fatalf("create status = %d, body = %s", res.Code, res.Body.String())
+	}
+	filePath := filepath.Join(root, "Documents", "notes.md")
+	if got, err := os.ReadFile(filePath); err != nil || len(got) != 0 {
+		t.Fatalf("created file = %q, err = %v", got, err)
+	}
+
+	original := []byte("keep me")
+	if err := os.WriteFile(filePath, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if res := request("notes.md"); res.Code != http.StatusConflict {
+		t.Fatalf("duplicate create status = %d, want %d", res.Code, http.StatusConflict)
+	}
+	if got, err := os.ReadFile(filePath); err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("duplicate create changed file to %q, err = %v", got, err)
+	}
+	if res := request("image.png"); res.Code != http.StatusBadRequest {
+		t.Fatalf("unsupported extension status = %d, want %d", res.Code, http.StatusBadRequest)
+	}
+}
+
+func TestFilesCreateRejectsSymlinkedDirectoryOutsideRoot(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	files, err := newFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(pathBody{Path: "linked", Name: "notes.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := httptest.NewRecorder()
+	files.createHandler(res, httptest.NewRequest(http.MethodPost, "/api/files/create", bytes.NewReader(body)))
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("symlinked directory create status = %d, want %d", res.Code, http.StatusBadRequest)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "notes.txt")); !os.IsNotExist(err) {
+		t.Fatalf("created file through symlink: %v", err)
+	}
+}
+
+func TestMountPointAtOrBelowDetectsMountAndParent(t *testing.T) {
+	mountInfo := []byte("36 25 0:32 / /home/Network/Media\\040Drive rw,relatime - cifs //nas/media rw\n")
+	for _, path := range []string{"/home/Network", "/home/Network/Media Drive"} {
+		if !mountPointAtOrBelow(path, mountInfo) {
+			t.Errorf("mount point beneath %q was not detected", path)
+		}
+	}
+	if mountPointAtOrBelow("/home/NetworkOther", mountInfo) {
+		t.Fatal("a sibling path was incorrectly treated as containing a mount point")
+	}
+}
+
 func TestFilesTextRejectsUnsupportedBinaryAndOversizedContent(t *testing.T) {
 	root := t.TempDir()
 	files, err := newFiles(root)

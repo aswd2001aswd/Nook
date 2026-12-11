@@ -87,6 +87,7 @@ func main() {
 	apps := newApps(cfg, docker)
 	compose := newCompose(cfg.DataDir)
 	host := newHostManager(cfg, files.root)
+	files.mountMu = &host.mu
 	auth.setSambaPasswordSync(host.syncSambaPassword)
 	sampler := startSampler()
 
@@ -114,7 +115,12 @@ func main() {
 
 	mux.HandleFunc("GET /api/disks", p(host.disksHandler))
 	mux.HandleFunc("POST /api/disks/mount", p(host.mountHandler))
+	mux.HandleFunc("POST /api/disks/format", p(host.formatHandler))
 	mux.HandleFunc("POST /api/disks/{uuid}/unmount", p(host.unmountHandler))
+
+	mux.HandleFunc("GET /api/network-mounts", p(host.networkMountsHandler))
+	mux.HandleFunc("POST /api/network-mounts", p(host.networkMountHandler))
+	mux.HandleFunc("DELETE /api/network-mounts/{id}", p(host.deleteNetworkMountHandler))
 
 	mux.HandleFunc("GET /api/shares", p(host.sharesHandler))
 	mux.HandleFunc("POST /api/shares", auth.requireWithUser(host.addShareHandler))
@@ -127,6 +133,7 @@ func main() {
 	mux.HandleFunc("PUT /api/files/text", p(files.textHandler))
 	mux.HandleFunc("POST /api/files/upload", p(files.uploadHandler))
 	mux.HandleFunc("POST /api/files/mkdir", p(files.mkdirHandler))
+	mux.HandleFunc("POST /api/files/create", p(files.createHandler))
 	mux.HandleFunc("POST /api/files/rename", p(files.renameHandler))
 	mux.HandleFunc("DELETE /api/files", p(files.deleteHandler))
 

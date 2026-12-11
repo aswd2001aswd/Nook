@@ -10,8 +10,9 @@ A small personal-cloud dashboard, written from scratch in Go (standard library o
 - App store: JSON app definitions, customizable installs, and safe container redeployment with persistent app data
 - Compose import: validate and deploy uploaded or pasted YAML with Docker Compose
 - Storage: mount existing filesystem partitions persistently under `/mnt/nook`
-- Samba shares: create and remove host shares authenticated with the signed-in Nook account
-- File manager confined to one folder: browse, search, drag-and-drop upload, download, preview common media and text, edit text files, rename, delete, new folder
+- Network storage: mount NFS and SMB/CIFS shares persistently in the Files app
+- File manager confined to one folder: browse, search, drag-and-drop upload, download, preview common media and text, edit text files, create text files, rename, delete, and create folders
+- Samba shares: create a share by right-clicking a folder in Files or using its share button; manage shares in Files, authenticated with the signed-in Nook account
 
 ## Run it
 
@@ -22,17 +23,27 @@ Open http://localhost:8080 and create your account.
 
 Flags: `-addr`, `-data`, `-files`, `-docker` (socket path), `-apps` (extra app definitions folder).
 
+## Start Nook at boot
+
+On a Linux host running systemd, install and enable the included service from this directory:
+
+    sudo make install
+
+This builds Nook into `/opt/nook`, installs the systemd unit, and enables and starts `nook.service` for future boots. Check its status with `systemctl status nook` and view logs with `journalctl -u nook`.
+
 ## Host requirements
 
-Nook must run as root to manage persistent mounts and the host Samba configuration. Install Docker with the Compose plugin, `lsblk`, systemd, and Samba (`smbd`, `smbpasswd`, `testparm`) on the host. Nook does not install host packages.
+Nook must run as root to manage persistent mounts and the host Samba configuration. Install Docker with the Compose plugin, `lsblk`, systemd, and Samba (`smbd`, `smbpasswd`, `testparm`) on the host. Install the NFS client and CIFS mount tools (`nfs-common`/`nfs-utils` and `cifs-utils`) to mount network shares. Nook does not install host packages.
 
 On startup, Nook creates `Documents`, `Data`, and `Media` inside its configured Files root. The included `nook.service` sets that root to `/home`, so those folders appear directly in the Files page. This also lets authenticated Nook users read and write all content under `/home`, including other users' home directories. Set `-files` to a dedicated directory or `/home/<user>` instead if that access is not intended.
 
 New app-store installs put bind-mounted app data under `Data/<app-id>` in the Files root. App Store edits persist per-app image, port, volume, and environment settings; redeploying stops and replaces the container while preserving files. Existing containers keep their current bind mounts and data; removing and reinstalling a container uses the new location but does not migrate old data. Docker images remain in Docker's own storage.
 
-The Storage page only mounts partitions that already have a filesystem and UUID. It never formats disks. Mounts are created under `/mnt/nook` and enabled with systemd mount units; unmounting disables the unit. Do not mount a filesystem that is already in use.
+The Storage page can mount existing filesystems under `/mnt/nook` and format unmounted partitions as ext4 after an explicit typed confirmation. Formatting permanently erases the selected partition. Nook blocks formatting the root/system disk and any mounted or Nook-managed partition; it never formats disks automatically. Mounts are enabled with systemd mount units; unmounting disables the unit.
 
-New Samba shares use the signed-in Nook username. On account setup and each successful sign-in, Nook passes the Nook password to `smbpasswd` over standard input so Samba authentication uses the same password; Nook does not store it in plaintext. A matching local Linux account is required. If Samba is not installed/configured or the username has no matching Linux account, sign-in still succeeds and Nook shows a warning. The share path must be under the configured files folder or `/mnt/nook`, and the account needs filesystem permissions for that folder. Existing shares keep their current configured users; read-only is enabled by default for new shares.
+The Files app can mount NFS exports and SMB/CIFS shares under its `Network` folder. These mounts persist through systemd and reconnect after boot when networking is available. SMB credentials are stored in a root-only file under Nook's data directory and are removed when the mount is removed; guest access and read-only mounts are also supported. Nook does not store passwords in its network-mount state file.
+
+New Samba shares use the signed-in Nook username. Create and remove shares in the Files app; right-click a folder or select its share button to create one. On account setup and each successful sign-in, Nook passes the Nook password to `smbpasswd` over standard input so Samba authentication uses the same password; Nook does not store it in plaintext. A matching local Linux account is required. If Samba is not installed/configured or the username has no matching Linux account, sign-in still succeeds and Nook shows a warning. The share path must be under the configured files folder or `/mnt/nook`, and the account needs filesystem permissions for that folder. Existing shares keep their current configured users; read-only is enabled by default for new shares. New files can be created as supported text formats from the Files toolbar; creating a file never overwrites an existing entry.
 
 Compose imports can be uploaded or pasted, are limited to 1 MiB, and are stored under `<data>/compose/<project>/compose.yaml`. Nook validates the YAML, then runs `docker compose up -d` without a shell. Review Compose files before deploying: they can publish ports, mount host paths, and request privileged access. Relative paths resolve inside the stored project directory; upload or provision any referenced files there separately.
 

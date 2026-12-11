@@ -3,7 +3,7 @@ const $ = (s) => document.querySelector(s);
 const root = $('#app');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const state = { user: '', view: 'home', path: '', timer: null, apps: [] };
+const state = { user: '', view: 'home', path: '', timer: null, apps: [], networkHistory: [] };
 
 async function api(method, url, body, raw) {
   const opts = { method, credentials: 'same-origin', headers: { 'X-Requested-With': 'nook' } };
@@ -103,11 +103,11 @@ const showError = (e) => { main().innerHTML = `<div class="empty"><b>Something w
 
 /* ---------- home ---------- */
 async function viewHome() {
+  state.networkHistory = [];
   main().innerHTML = `<div class="head home-head">
       <div><div class="eyebrow">YOUR HOME SERVER</div><h1>Welcome home, ${esc(state.user)}</h1><div class="hostline"><i class="online-dot"></i><span id="host">Loading server...</span></div></div>
-      <button class="btn primary" data-nav="store"><span aria-hidden="true">＋</span> Add app</button>
     </div>
-    <div id="band"></div><div id="meta" class="meta"></div>
+    <div id="band"></div><div id="networkGraph"></div><div id="meta" class="meta"></div>
     <div class="section-heading"><div><h2>Applications</h2><p class="sub">Your services, ready when you are.</p></div><button class="btn" data-nav="store">Browse app store</button></div>
     <div id="tiles"></div>`;
   const filesTile = `<button type="button" class="tile app-tile files-app" data-nav="files" aria-label="Open the preinstalled Files app">
@@ -121,16 +121,21 @@ async function viewHome() {
       const s = await api('GET', '/api/stats');
       $('#host').textContent = s.hostname || 'Home';
       const mp = pct(s.mem_used, s.mem_total);
-      const disk = s.disks.slice().sort((a, b) => b.total - a.total)[0];
-      const dp = disk ? pct(disk.used, disk.total) : 0;
+      const disks = (Array.isArray(s.disks) ? s.disks : []).slice().sort((a, b) => a.mount.localeCompare(b.mount));
       $('#band').innerHTML = `<div class="band">
         <div class="metric-card"><div class="metric-top"><span class="metric-icon cpu">◌</span><span class="k">Processor</span></div><div class="v">${Math.round(s.cpu_percent)}<small>%</small></div>${gauge(Math.round(s.cpu_percent))}</div>
         <div class="metric-card"><div class="metric-top"><span class="metric-icon memory">▥</span><span class="k">Memory</span></div><div class="v">${fmtBytes(s.mem_used)} <small>of ${fmtBytes(s.mem_total)}</small></div>${gauge(mp)}</div>
-        <div class="metric-card"><div class="metric-top"><span class="metric-icon storage">◫</span><span class="k">Storage${disk ? ' · ' + esc(disk.mount) : ''}</span></div><div class="v">${disk ? fmtBytes(disk.used) + ' <small>of ' + fmtBytes(disk.total) + '</small>' : '<small>No disks found</small>'}</div>${gauge(dp)}</div>
+        <div class="metric-card disk-summary"><div class="metric-top"><span class="metric-icon storage">◫</span><span class="k">Disk usage</span></div>
+          <div class="disk-usage-list">${disks.length ? disks.map((disk) => {
+            const used = pct(disk.used, disk.total);
+            return `<div class="disk-usage-row"><div class="disk-usage-label"><span title="${esc(disk.mount)}">${esc(disk.mount)}</span><b>${used}%</b></div>
+              <div class="disk-usage-detail">${fmtBytes(disk.used)} used <span>of ${fmtBytes(disk.total)}</span></div>${gauge(used)}</div>`;
+          }).join('') : '<div class="disk-empty">No supported disks detected.</div>'}</div>
+        </div>
       </div>`;
+      $('#networkGraph').innerHTML = renderNetworkGraph(s.rx_per_sec, s.tx_per_sec);
       $('#meta').innerHTML = [
         `Up ${fmtUptime(s.uptime_seconds)}`,
-        `Download ${fmtBytes(s.rx_per_sec)}/s`, `Upload ${fmtBytes(s.tx_per_sec)}/s`,
         s.load.length ? `Load ${s.load.map((n) => n.toFixed(2)).join(' ')}` : '',
         s.temp_c != null ? `${s.temp_c.toFixed(0)}°C` : '',
       ].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('');
@@ -149,6 +154,41 @@ async function viewHome() {
   const tick = () => { refreshStats(); refreshTiles(); };
   tick();
   state.timer = setInterval(tick, 4000);
+}
+
+function renderNetworkGraph(rx, tx) {
+  const safeRate = (value) => Number.isFinite(value) && value > 0 ? value : 0;
+  const history = state.networkHistory;
+  history.push({ rx: safeRate(rx), tx: safeRate(tx) });
+  if (history.length > 31) history.shift();
+  const maxRate = Math.max(1, ...history.map((point) => Math.max(point.rx, point.tx)));
+  const left = 24, right = 616, top = 14, bottom = 132;
+  const pointList = (key) => history.map((point, index) => {
+    const x = left + ((index + 31 - history.length) / 30) * (right - left);
+    const y = bottom - (point[key] / maxRate) * (bottom - top);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  const last = history[history.length - 1];
+  const lastX = right;
+  const lastY = (value) => bottom - (value / maxRate) * (bottom - top);
+  return `<section class="network-graph-card" aria-label="Network traffic">
+    <div class="section-heading"><div><h2>Network traffic</h2><p class="sub">Live throughput · last 2 minutes</p></div></div>
+    <svg class="network-chart" viewBox="0 0 640 164" role="img" aria-label="Download and upload rates over the last two minutes">
+      <line class="network-gridline" x1="${left}" y1="${top}" x2="${right}" y2="${top}"></line>
+      <line class="network-gridline" x1="${left}" y1="${(top + bottom) / 2}" x2="${right}" y2="${(top + bottom) / 2}"></line>
+      <line class="network-gridline" x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}"></line>
+      <polyline class="network-line download" points="${pointList('rx')}"></polyline>
+      <polyline class="network-line upload" points="${pointList('tx')}"></polyline>
+      <circle class="network-point download-point" cx="${lastX}" cy="${lastY(last.rx)}" r="3.5"></circle>
+      <circle class="network-point upload-point" cx="${lastX}" cy="${lastY(last.tx)}" r="3.5"></circle>
+      <text class="network-axis-label" x="${left}" y="154">2 min ago</text>
+      <text class="network-axis-label" x="${right}" y="154" text-anchor="end">Now</text>
+    </svg>
+    <div class="network-legend">
+      <span><i class="download-key"></i>Download <b>${fmtBytes(last.rx)}/s</b></span>
+      <span><i class="upload-key"></i>Upload <b>${fmtBytes(last.tx)}/s</b></span>
+    </div>
+  </section>`;
 }
 
 function tile(c) {
@@ -319,42 +359,139 @@ function viewCompose() {
 
 /* ---------- storage ---------- */
 async function viewStorage() {
-  main().innerHTML = `<div class="head"><h1>Storage</h1><span class="sub">Mount existing disks and manage Samba shares.</span></div>
-    <h2>Disks</h2><p class="sub">Only partitions with an existing filesystem are listed. Nook never formats disks. Mounts are persistent across reboots.</p><div id="disks"></div>
-    <h2 style="margin-top:30px">Samba shares</h2><p class="sub">New shares use your Nook username and password. Nook syncs the password to Samba at sign-in; a matching Linux account and Samba installation are required. Share folders must also be accessible to that account.</p>
-    <div id="shares"></div>
-    <form id="shareForm" class="form-card">
-      <h3>Create a share</h3>
-      <label>Share name<input type="text" name="name" maxlength="80" required></label>
-      <label>Folder path<input type="text" name="path" placeholder="/mnt/nook/media" required></label>
-      <p class="sub">Samba account: <b>${esc(state.user)}</b></p>
-      <label class="check"><input type="checkbox" name="read_only" checked> Read-only</label>
-      <button class="btn primary" type="submit">Create share</button>
-    </form>`;
+  main().innerHTML = `<div class="head"><h1>Storage</h1><span class="sub">Mount and format eligible disk partitions.</span></div>
+    <h2>Disks</h2><p class="sub">Mount existing filesystems or format an unmounted partition as ext4. Formatting permanently erases that partition. The system disk and mounted partitions are protected.</p><div id="disks"></div>
+    <p class="sub">Create and manage Samba shares from the Files app by right-clicking a folder.</p>`;
 
   try {
     const disks = await api('GET', '/api/disks');
     $('#disks').innerHTML = disks.length ? `<div class="scroll"><table><thead><tr><th>Device</th><th>Label</th><th>Filesystem</th><th>Size</th><th>Mount</th><th></th></tr></thead><tbody>${disks.map((d) => `<tr>
-      <td><code>${esc(d.device)}</code></td><td>${esc(d.label || '—')}</td><td>${esc(d.fs)}</td><td>${esc(d.size)}</td><td>${esc(d.mount || 'Not mounted')}</td>
-      <td class="act">${d.managed ? `<button class="btn sm danger" data-act="unmountdisk" data-uuid="${esc(d.uuid)}" data-label="${esc(d.label || d.device)}">Unmount</button>` : d.can_mount ? `<button class="btn sm" data-act="mountdisk" data-uuid="${esc(d.uuid)}" data-label="${esc(d.label || d.device)}">Mount</button>` : `<span class="sub">In use</span>`}</td></tr>`).join('')}</tbody></table></div>`
-      : `<div class="empty">No mountable partitions with existing filesystems were found.</div>`;
+      <td><code>${esc(d.device)}</code></td><td>${esc(d.label || '—')}</td><td>${esc(d.fs || 'Unformatted')}</td><td>${esc(d.size)}</td><td>${esc(d.mount || 'Not mounted')}</td>
+      <td class="act">${d.managed ? `<button class="btn sm danger" data-act="unmountdisk" data-uuid="${esc(d.uuid)}" data-label="${esc(d.label || d.device)}">Unmount</button>` : d.can_mount ? `<button class="btn sm" data-act="mountdisk" data-uuid="${esc(d.uuid)}" data-label="${esc(d.label || d.device)}">Mount</button>` : ''}
+        ${d.can_format ? `<button class="btn sm danger" data-act="formatdisk" data-device="${esc(d.device)}" data-label="${esc(d.label || d.device)}">Format ext4</button>` : d.root_disk ? '<span class="sub">System disk protected</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="empty">No disk partitions were found.</div>`;
   } catch (e) { $('#disks').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+async function loadFileShares() {
+  const container = $('#fileShares');
+  if (!container) return;
   try {
     const shares = await api('GET', '/api/shares');
-    $('#shares').innerHTML = shares.length ? `<div class="scroll"><table><thead><tr><th>Name</th><th>Folder</th><th>User</th><th>Access</th><th></th></tr></thead><tbody>${shares.map((s) => `<tr>
-      <td><b>${esc(s.name)}</b></td><td><code>${esc(s.path)}</code></td><td>${esc(s.user)}</td><td>${s.read_only ? 'Read-only' : 'Read/write'}</td>
-      <td class="act"><button class="btn sm danger" data-act="deleteshare" data-name="${esc(s.name)}">Remove</button></td></tr>`).join('')}</tbody></table></div>`
+    container.innerHTML = shares.length ? `<div class="scroll"><table><thead><tr><th>Name</th><th>Folder</th><th>User</th><th>Access</th><th></th></tr></thead><tbody>${shares.map((share) => `<tr>
+      <td><b>${esc(share.name)}</b></td><td><code>${esc(share.path)}</code></td><td>${esc(share.user)}</td><td>${share.read_only ? 'Read-only' : 'Read/write'}</td>
+      <td class="act"><button class="btn sm danger" data-act="deleteshare" data-name="${esc(share.name)}">Remove</button></td></tr>`).join('')}</tbody></table></div>`
       : `<div class="empty">No Nook-managed Samba shares yet.</div>`;
-  } catch (e) { $('#shares').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  } catch (err) {
+    container.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
+  }
+}
 
-  $('#shareForm').addEventListener('submit', async (e) => {
+async function loadNetworkMounts() {
+  const container = $('#networkMounts');
+  if (!container) return;
+  try {
+    const mounts = await api('GET', '/api/network-mounts');
+    container.innerHTML = mounts.length ? `<div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Remote</th><th>Files location</th><th>Access</th><th></th></tr></thead><tbody>${mounts.map((mount) => `<tr>
+      <td><b>${esc(mount.name)}</b></td><td>${esc(mount.type.toUpperCase())}</td><td><code>${esc(mount.source)}</code></td><td><code>${esc(mount.mount)}</code></td>
+      <td>${mount.read_only ? 'Read-only' : 'Read/write'}</td>
+      <td class="act"><button class="btn sm danger" data-act="deletenetworkmount" data-id="${esc(mount.id)}" data-name="${esc(mount.name)}">Unmount</button></td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="empty">No NFS or SMB mounts yet.</div>`;
+  } catch (err) {
+    container.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
+  }
+}
+
+function showNetworkMountForm() {
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<form id="networkMountForm" class="form-card">
+      <div class="row"><div><h2>Mount a network share</h2><p class="sub">The mount will appear in Files under Network.</p></div><button class="btn" type="button" data-act="close">Close</button></div>
+      <label>Display name<input type="text" name="name" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" placeholder="Media" required></label>
+      <label>Protocol<select name="type"><option value="nfs">NFS</option><option value="smb">SMB / CIFS</option></select></label>
+      <label>Server<input type="text" name="server" maxlength="253" placeholder="nas.local or 192.168.1.20" required></label>
+      <label><span id="networkPathLabel">Export path</span><input type="text" name="remote_path" placeholder="/volume1/media" required></label>
+      <div id="networkCredentials" hidden>
+        <label>Username<input type="text" name="username" autocomplete="username"></label>
+        <label>Password<input type="password" name="password" autocomplete="new-password"></label>
+        <label>Domain (optional)<input type="text" name="domain"></label>
+        <label class="check"><input type="checkbox" name="guest"> Guest access (no credentials)</label>
+      </div>
+      <label class="check"><input type="checkbox" name="read_only"> Read-only</label>
+      <div class="row"><span id="networkMountError" class="err"></span><button class="btn primary" type="submit">Mount share</button></div>
+    </form>`;
+  if (!dlg.open) dlg.showModal();
+  const form = $('#networkMountForm');
+  const type = form.elements.type;
+  const credentials = $('#networkCredentials');
+  const username = form.elements.username;
+  const password = form.elements.password;
+  const domain = form.elements.domain;
+  const guest = form.elements.guest;
+  const updateForm = () => {
+    const isSMB = type.value === 'smb';
+    credentials.hidden = !isSMB;
+    $('#networkPathLabel').textContent = isSMB ? 'Share name' : 'Export path';
+    form.elements.remote_path.placeholder = isSMB ? 'media' : '/volume1/media';
+    username.required = isSMB && !guest.checked;
+    username.disabled = !isSMB || guest.checked;
+    password.disabled = !isSMB || guest.checked;
+    domain.disabled = !isSMB || guest.checked;
+  };
+  type.addEventListener('change', updateForm);
+  guest.addEventListener('change', updateForm);
+  updateForm();
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    const button = form.querySelector('[type="submit"]');
+    const error = $('#networkMountError');
+    const data = new FormData(form);
+    button.disabled = true;
+    error.textContent = '';
     try {
-      await api('POST', '/api/shares', { name: f.get('name'), path: f.get('path'), read_only: f.has('read_only') });
+      await api('POST', '/api/network-mounts', {
+        name: data.get('name'), type: data.get('type'), server: data.get('server'),
+        remote_path: data.get('remote_path'), username: data.get('username') || '',
+        password: data.get('password') || '', domain: data.get('domain') || '',
+        guest: data.has('guest'), read_only: data.has('read_only'),
+      });
+      toast('Network share mounted.');
+      dlg.close();
+      await viewFiles();
+    } catch (err) {
+      error.textContent = err.message;
+      button.disabled = false;
+    }
+  });
+}
+
+async function shareFolder(path, name) {
+  const safeName = name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 80) || 'shared-folder';
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<form id="shareFolderForm" class="form-card">
+      <div class="row"><div><h2>Share folder</h2><p class="sub">${esc(path)}</p></div><button class="btn" type="button" data-act="close">Close</button></div>
+      <label>Share name<input type="text" name="name" value="${esc(safeName)}" maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,79}" required></label>
+      <p class="sub">Access uses your Nook account, <b>${esc(state.user)}</b>. A matching Linux account and Samba installation are required.</p>
+      <label class="check"><input type="checkbox" name="read_only" checked> Read-only</label>
+      <div class="row"><span id="shareFolderError" class="err"></span><button class="btn primary" type="submit">Create share</button></div>
+    </form>`;
+  if (!dlg.open) dlg.showModal();
+  const form = $('#shareFolderForm');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const button = form.querySelector('[type="submit"]');
+    const error = $('#shareFolderError');
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      const data = new FormData(form);
+      await api('POST', '/api/shares', { name: data.get('name'), path, read_only: data.has('read_only') });
       toast('Samba share created.');
-      viewStorage();
-    } catch (err) { toast(err.message); }
+      dlg.close();
+      await loadFileShares();
+    } catch (err) {
+      error.textContent = err.message;
+      button.disabled = false;
+    }
   });
 }
 
@@ -362,7 +499,7 @@ async function viewStorage() {
 async function viewFiles() {
   const p = state.path || '';
   main().innerHTML = `<div class="head files-head"><div><div class="eyebrow">PERSONAL STORAGE</div><h1>Files</h1><p class="sub">Browse and manage the files on your Nook server.</p></div>
-      <button class="btn primary" data-act="upload"><span aria-hidden="true">↑</span> Upload files</button></div>
+      <div class="files-head-actions"><button class="btn" data-act="networkmount">Mount NFS / SMB</button><button class="btn primary" data-act="upload"><span aria-hidden="true">↑</span> Upload files</button></div></div>
     <div class="file-layout">
       <aside class="files-sidebar" aria-label="File locations">
         <div class="file-sidebar-title">LOCATIONS</div>
@@ -373,13 +510,18 @@ async function viewFiles() {
       </aside>
       <section class="file-browser" id="fileDrop">
         <div class="file-browser-header"><div class="crumbs" id="crumbs"></div>
-          <div class="file-browser-actions"><input type="search" id="fileSearch" placeholder="Search this folder" aria-label="Search this folder"><button class="btn" data-act="mkdir">＋ New folder</button></div>
+          <div class="file-browser-actions"><input type="search" id="fileSearch" placeholder="Search this folder" aria-label="Search this folder"><button class="btn" data-act="newfile">＋ New file</button><button class="btn" data-act="mkdir">＋ New folder</button></div>
         </div>
         <div class="file-list-meta"><div id="fileCount" class="files-count sub">Loading files…</div><span>Drop files here to upload</span></div>
         <div id="flist"></div>
       </section>
     </div>
+    <section class="shared-folders"><div class="section-heading"><div><h2>Network mounts</h2><p class="sub">NFS and SMB shares mounted into your Files folder.</p></div></div><div id="networkMounts"><div class="empty">Loading network mounts…</div></div></section>
+    <section class="shared-folders"><div class="section-heading"><div><h2>Samba shares</h2><p class="sub">Right-click a folder or use its share button to share it.</p></div></div><div id="fileShares"><div class="empty">Loading shares…</div></div></section>
+    <div id="fileContextMenu" class="file-context-menu" role="menu" hidden></div>
     <input type="file" id="picker" multiple hidden>`;
+  loadFileShares();
+  loadNetworkMounts();
   const parts = p.split('/').filter(Boolean);
   $('#crumbs').innerHTML = `<button data-path="">All files</button>` + parts.map((seg, i) =>
     `<span>/</span><button data-path="${esc(parts.slice(0, i + 1).join('/'))}">${esc(seg)}</button>`).join('');
@@ -415,12 +557,13 @@ async function viewFiles() {
         const action = it.is_dir ? 'open' : kind ? 'preview' : 'download';
         const detail = it.is_dir ? 'Folder' : `${fmtBytes(it.size)} · ${new Date(it.modified * 1000).toLocaleDateString()}`;
         return `<article class="file-card">
-          <button class="file-main" data-act="${action}" data-path="${esc(itemPath)}" data-name="${esc(it.name)}" title="${it.is_dir ? 'Open folder' : kind ? 'Preview file' : 'Download file'}">
+          <button class="file-main" data-act="${action}" data-path="${esc(itemPath)}" data-name="${esc(it.name)}" data-is-dir="${it.is_dir}" title="${it.is_dir ? 'Open folder' : kind ? 'Preview file' : 'Download file'}">
             <span class="file-symbol ${it.is_dir ? 'folder' : ''}">${icon}</span><span class="file-detail"><b>${esc(it.name)}</b><small>${detail}</small></span>
           </button>
           <div class="file-actions">
             ${!it.is_dir ? `<button class="icon-button" data-act="download" data-path="${esc(itemPath)}" aria-label="Download ${esc(it.name)}" title="Download">↓</button>` : ''}
             ${!it.is_dir && kind ? `<button class="icon-button" data-act="preview" data-path="${esc(itemPath)}" data-name="${esc(it.name)}" aria-label="Preview ${esc(it.name)}" title="Preview">◉</button>` : ''}
+            ${it.is_dir ? `<button class="icon-button" data-act="sharefolder" data-path="${esc(itemPath)}" data-name="${esc(it.name)}" aria-label="Share ${esc(it.name)}" title="Share folder over Samba">↗</button>` : ''}
             <button class="icon-button" data-act="rename" data-path="${esc(itemPath)}" data-name="${esc(it.name)}" aria-label="Rename ${esc(it.name)}" title="Rename">✎</button>
             <button class="icon-button delete" data-act="delete" data-path="${esc(itemPath)}" data-name="${esc(it.name)}" aria-label="Delete ${esc(it.name)}" title="Delete">×</button>
           </div>
@@ -439,6 +582,17 @@ async function viewFiles() {
       e.preventDefault();
       drop.classList.remove('dragging');
       await uploadFiles(e.dataTransfer.files);
+    });
+    drop.addEventListener('contextmenu', (e) => {
+      const folder = e.target.closest('.file-main[data-is-dir="true"]');
+      const menu = $('#fileContextMenu');
+      if (!folder || !menu) { if (menu) menu.hidden = true; return; }
+      e.preventDefault();
+      menu.innerHTML = `<button role="menuitem" data-act="open" data-path="${esc(folder.dataset.path)}">Open folder</button>
+        <button role="menuitem" data-act="sharefolder" data-path="${esc(folder.dataset.path)}" data-name="${esc(folder.dataset.name)}">Share over Samba</button>`;
+      menu.hidden = false;
+      menu.style.left = `${Math.max(8, Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 8))}px`;
+      menu.style.top = `${Math.max(8, Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 8))}px`;
     });
   } catch (e) { $('#flist').innerHTML = `<div class="empty"><b>Can't open this folder.</b><br>${esc(e.message)}</div>`; }
 }
@@ -547,6 +701,8 @@ function confirmBox(title, text, cta) {
 
 /* ---------- events ---------- */
 document.addEventListener('click', async (e) => {
+  const contextMenu = $('#fileContextMenu');
+  if (contextMenu && !contextMenu.contains(e.target)) contextMenu.hidden = true;
   const el = e.target.closest('[data-act],[data-nav],[data-path]');
   if (!el) return;
   if (el.dataset.nav) return go(el.dataset.nav);
@@ -580,6 +736,13 @@ document.addEventListener('click', async (e) => {
           await api('POST', '/api/disks/mount', { uuid: d.uuid }); toast(`${d.label} mounted.`); return viewStorage();
         }
         return;
+      case 'formatdisk': {
+        const confirmation = await ask(`Format ${d.label}?`, `This permanently erases all data on ${d.device}. Type FORMAT exactly to continue.`, '', 'Format as ext4');
+        if (confirmation !== 'FORMAT') return;
+        await api('POST', '/api/disks/format', { device: d.device, filesystem: 'ext4' });
+        toast(`${d.device} formatted as ext4.`);
+        return viewStorage();
+      }
       case 'unmountdisk':
         if (await confirmBox(`Unmount ${d.label}?`, 'Services using this disk may stop working. The disk will not be mounted automatically on future boots.', 'Unmount disk')) {
           await api('POST', `/api/disks/${encodeURIComponent(d.uuid)}/unmount`); toast(`${d.label} unmounted.`); return viewStorage();
@@ -587,14 +750,35 @@ document.addEventListener('click', async (e) => {
         return;
       case 'deleteshare':
         if (await confirmBox(`Remove share ${d.name}?`, 'This removes the Samba share configuration but does not delete its files.', 'Remove share')) {
-          await api('DELETE', `/api/shares/${encodeURIComponent(d.name)}`); toast(`${d.name} share removed.`); return viewStorage();
+          await api('DELETE', `/api/shares/${encodeURIComponent(d.name)}`); toast(`${d.name} share removed.`); return loadFileShares();
         }
         return;
-      case 'open': state.path = d.path; return viewFiles();
+      case 'networkmount': return showNetworkMountForm();
+      case 'deletenetworkmount':
+        if (await confirmBox(`Unmount ${d.name}?`, 'This disconnects the network share. Files on the remote server are not deleted.', 'Unmount share')) {
+          await api('DELETE', `/api/network-mounts/${encodeURIComponent(d.id)}`);
+          state.path = '';
+          toast(`${d.name} unmounted.`);
+          return viewFiles();
+        }
+        return;
+      case 'open':
+        if (contextMenu) contextMenu.hidden = true;
+        state.path = d.path; return viewFiles();
+      case 'sharefolder':
+        if (contextMenu) contextMenu.hidden = true;
+        return shareFolder(d.path, d.name);
       case 'preview': return previewFile(d.path, d.name);
       case 'edittext': return editTextFile(d.path, d.name);
       case 'download': location.href = '/api/files/download?path=' + encodeURIComponent(d.path); return;
       case 'upload': return $('#picker').click();
+      case 'newfile': {
+        const name = await ask('New text file', 'File name (for example notes.txt)', 'new-file.txt', 'Create file');
+        if (!name) return;
+        await api('POST', '/api/files/create', { path: state.path, name });
+        toast(`${name} created.`);
+        return editTextFile((state.path ? state.path + '/' : '') + name, name);
+      }
       case 'mkdir': {
         const name = await ask('New folder', 'Folder name', '', 'Create folder');
         if (name) { await api('POST', '/api/files/mkdir', { path: state.path, name }); viewFiles(); }
@@ -614,7 +798,7 @@ document.addEventListener('click', async (e) => {
     if (d.path !== undefined && (el.closest('.crumbs') || el.closest('.file-shortcut'))) { state.path = d.path; viewFiles(); }
   } catch (err) {
     toast(err.message);
-    if (state.view === 'containers') viewContainers(); else if (state.view === 'store') viewStore(); else if (state.view === 'storage') viewStorage();
+    if (state.view === 'containers') viewContainers(); else if (state.view === 'store') viewStore(); else if (state.view === 'storage') viewStorage(); else if (state.view === 'files') viewFiles();
   }
 });
 

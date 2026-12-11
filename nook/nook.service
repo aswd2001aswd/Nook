@@ -1,10 +1,13 @@
 [Unit]
 Description=Nook personal cloud
+Wants=network-online.target docker.service
 After=network-online.target docker.service
 
 [Service]
+WorkingDirectory=/opt/nook
 ExecStart=/opt/nook/nook -addr :8080 -data /var/lib/nook -files /home
 Restart=on-failure
+RestartSec=5s
 # Nook manages Docker and files, so it runs as root by design. Put it behind a firewall or VPN.
 
 [Install]

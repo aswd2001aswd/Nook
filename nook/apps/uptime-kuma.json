@@ -1,0 +1,1 @@
+{"schema":1,"id":"uptime-kuma","name":"Uptime Kuma","description":"Watch your websites and services and get alerted when they go down.","icon":"📈","image":"louislam/uptime-kuma:1","ports":[{"host":3001,"container":3001}],"volumes":[{"host":"{data}/data","container":"/app/data"}],"env":{}}

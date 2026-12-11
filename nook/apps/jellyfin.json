@@ -1,0 +1,1 @@
+{"schema":1,"id":"jellyfin","name":"Jellyfin","description":"Stream your movies, music and photos to any device.","icon":"🎬","image":"jellyfin/jellyfin:latest","ports":[{"host":8096,"container":8096}],"volumes":[{"host":"{data}/config","container":"/config"},{"host":"{data}/cache","container":"/cache"}],"env":{}}

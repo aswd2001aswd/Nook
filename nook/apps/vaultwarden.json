@@ -1,0 +1,1 @@
+{"schema":1,"id":"vaultwarden","name":"Vaultwarden","description":"Self-hosted password manager compatible with Bitwarden apps.","icon":"🔐","image":"vaultwarden/server:latest","ports":[{"host":8082,"container":80}],"volumes":[{"host":"{data}/data","container":"/data"}],"env":{}}

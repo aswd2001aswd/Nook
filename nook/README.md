@@ -1,0 +1,76 @@
+# Nook
+
+A small personal-cloud dashboard, written from scratch in Go (standard library only, no dependencies).
+
+## What works today
+
+- First-run account setup, signed-cookie sessions, CSRF header check, login rate limiting
+- Live system stats: CPU, memory, storage, network, load, uptime, temperature
+- Docker containers: list, start, stop, restart, logs, remove (via the Docker Engine socket)
+- App store: JSON app definitions, customizable installs, and safe container redeployment with persistent app data
+- Compose import: validate and deploy uploaded or pasted YAML with Docker Compose
+- Storage: mount existing filesystem partitions persistently under `/mnt/nook`
+- Samba shares: create and remove host shares authenticated with the signed-in Nook account
+- File manager confined to one folder: browse, search, drag-and-drop upload, download, preview common media and text, edit text files, rename, delete, new folder
+
+## Run it
+
+    make build
+    ./nook -addr :8080 -data ./data -files ./data/files
+
+Open http://localhost:8080 and create your account.
+
+Flags: `-addr`, `-data`, `-files`, `-docker` (socket path), `-apps` (extra app definitions folder).
+
+## Host requirements
+
+Nook must run as root to manage persistent mounts and the host Samba configuration. Install Docker with the Compose plugin, `lsblk`, systemd, and Samba (`smbd`, `smbpasswd`, `testparm`) on the host. Nook does not install host packages.
+
+On startup, Nook creates `Documents`, `Data`, and `Media` inside its configured Files root. The included `nook.service` sets that root to `/home`, so those folders appear directly in the Files page. This also lets authenticated Nook users read and write all content under `/home`, including other users' home directories. Set `-files` to a dedicated directory or `/home/<user>` instead if that access is not intended.
+
+New app-store installs put bind-mounted app data under `Data/<app-id>` in the Files root. App Store edits persist per-app image, port, volume, and environment settings; redeploying stops and replaces the container while preserving files. Existing containers keep their current bind mounts and data; removing and reinstalling a container uses the new location but does not migrate old data. Docker images remain in Docker's own storage.
+
+The Storage page only mounts partitions that already have a filesystem and UUID. It never formats disks. Mounts are created under `/mnt/nook` and enabled with systemd mount units; unmounting disables the unit. Do not mount a filesystem that is already in use.
+
+New Samba shares use the signed-in Nook username. On account setup and each successful sign-in, Nook passes the Nook password to `smbpasswd` over standard input so Samba authentication uses the same password; Nook does not store it in plaintext. A matching local Linux account is required. If Samba is not installed/configured or the username has no matching Linux account, sign-in still succeeds and Nook shows a warning. The share path must be under the configured files folder or `/mnt/nook`, and the account needs filesystem permissions for that folder. Existing shares keep their current configured users; read-only is enabled by default for new shares.
+
+Compose imports can be uploaded or pasted, are limited to 1 MiB, and are stored under `<data>/compose/<project>/compose.yaml`. Nook validates the YAML, then runs `docker compose up -d` without a shell. Review Compose files before deploying: they can publish ports, mount host paths, and request privileged access. Relative paths resolve inside the stored project directory; upload or provision any referenced files there separately.
+
+## Add your own apps
+
+Drop a JSON file into a folder and start Nook with `-apps /path/to/folder`:
+
+    {
+      "schema": 1,
+      "id": "myapp",
+      "name": "My App",
+      "description": "What it does, in one sentence.",
+      "icon": "🧩",
+      "image": "vendor/image:tag",
+      "ports": [{ "host": 8090, "container": 80 }],
+      "volumes": [{ "host": "{data}/config", "container": "/config" }],
+      "env": { "KEY": "value" }
+    }
+
+`{data}` expands to `Data/<app-id>` under Nook's configured Files root.
+
+## Security notes
+
+Nook can control Docker and read/write files, which is root-equivalent. Keep it on a trusted network or behind a VPN, and add HTTPS with a reverse proxy before exposing it. Sessions are marked Secure when HTTPS is detected.
+
+File previews are limited to common image, audio, video, PDF, and text formats; SVG is not rendered inline. The built-in text editor accepts common UTF-8 text files up to 1 MiB and rejects binary content.
+
+## Layout
+
+    main.go    routing, config, security headers
+    auth.go    accounts, sessions, rate limiting
+    stats.go   /proc and /sys readers
+    docker.go  Docker Engine API client and container endpoints
+    apps.go    app catalog and installer
+    files.go   sandboxed file manager
+    web/       dashboard (plain HTML, CSS, JS; embedded in the binary)
+    apps/      built-in app definitions
+
+## Next steps
+
+Multi-user roles, app updates, backups, and live log streaming.

@@ -228,6 +228,11 @@ main { max-width: 1500px; padding: 36px clamp(20px, 4vw, 56px) 70px; }
 .metric-icon.storage { background: rgba(229, 168, 57, .15); color: var(--amber); }
 .band .v { overflow: hidden; margin: 0 0 13px; font-size: clamp(18px, 2vw, 25px); letter-spacing: -.035em; text-overflow: ellipsis; white-space: nowrap; }
 .band .v small { font-size: 11px; letter-spacing: 0; }
+.cpu-core-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; max-height: 112px; overflow-y: auto; margin-top: 12px; padding-right: 3px; }
+.cpu-core { display: grid; grid-template-columns: auto minmax(20px, 1fr) auto; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 10px; }
+.cpu-core b { color: var(--ink); font-size: 10px; font-variant-numeric: tabular-nums; }
+.cpu-core .gauge { height: 4px; }
+.memory-swap { display: flex; flex-direction: column; gap: 5px; margin-top: 12px; }
 .disk-usage-list { display: flex; flex-direction: column; gap: 12px; max-height: 205px; overflow-y: auto; padding-right: 3px; }
 .disk-usage-row { display: flex; flex-direction: column; gap: 5px; }
 .disk-usage-label { display: flex; align-items: baseline; justify-content: space-between; gap: 9px; font-size: 11px; }
@@ -275,6 +280,13 @@ a.tile.app-tile:hover { transform: translateY(-3px); border-color: rgba(71, 120,
 .tile .sub { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .tile .st { gap: 6px; margin-top: 12px; font-size: 11px; }
 .tile .st .dot { width: 7px; height: 7px; }
+.resource-monitor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 8px; }
+.resource-stat { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.resource-label { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; color: var(--muted); font-size: 10px; }
+.resource-label b { color: var(--ink); font-size: 10px; font-variant-numeric: tabular-nums; }
+.resource-detail { overflow: hidden; color: var(--muted); font-size: 9px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.resource-stat .gauge { height: 4px; }
+.resource-error { margin-top: 8px; color: var(--muted); font-size: 10px; }
 .tile.files-app { cursor: pointer; font: inherit; text-align: left; }
 .tile.files-app:hover { transform: translateY(-3px); border-color: rgba(71, 120, 239, .5); box-shadow: 0 16px 32px rgba(39, 57, 91, .11); }
 .preinstalled-label { color: var(--harbor); font-size: 9px; font-weight: 750; letter-spacing: .08em; }

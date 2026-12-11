@@ -121,10 +121,17 @@ async function viewHome() {
       const s = await api('GET', '/api/stats');
       $('#host').textContent = s.hostname || 'Home';
       const mp = pct(s.mem_used, s.mem_total);
+      const swapPercent = pct(s.swap_used, s.swap_total);
+      const cores = (Array.isArray(s.cpu_cores) ? s.cpu_cores : []).slice().sort((a, b) => a.core - b.core);
       const disks = (Array.isArray(s.disks) ? s.disks : []).slice().sort((a, b) => a.mount.localeCompare(b.mount));
       $('#band').innerHTML = `<div class="band">
-        <div class="metric-card"><div class="metric-top"><span class="metric-icon cpu">◌</span><span class="k">Processor</span></div><div class="v">${Math.round(s.cpu_percent)}<small>%</small></div>${gauge(Math.round(s.cpu_percent))}</div>
-        <div class="metric-card"><div class="metric-top"><span class="metric-icon memory">▥</span><span class="k">Memory</span></div><div class="v">${fmtBytes(s.mem_used)} <small>of ${fmtBytes(s.mem_total)}</small></div>${gauge(mp)}</div>
+        <div class="metric-card"><div class="metric-top"><span class="metric-icon cpu">◌</span><span class="k">Processor</span></div><div class="v">${Math.round(s.cpu_percent)}<small>% overall</small></div>${gauge(Math.round(s.cpu_percent))}
+          <div class="cpu-core-list">${cores.map((cpu) => `<div class="cpu-core"><span>Core ${cpu.core}</span>${gauge(Math.round(cpu.percent))}<b>${Math.round(cpu.percent)}%</b></div>`).join('')}</div>
+        </div>
+        <div class="metric-card"><div class="metric-top"><span class="metric-icon memory">▥</span><span class="k">Memory</span></div><div class="v">${fmtBytes(s.mem_used)} <small>of ${fmtBytes(s.mem_total)}</small></div>${gauge(mp)}
+          <div class="memory-swap"><div class="disk-usage-label"><span>Swap</span><b>${swapPercent}%</b></div>
+            <div class="disk-usage-detail">${fmtBytes(s.swap_used)} used <span>of ${fmtBytes(s.swap_total)}</span></div>${gauge(swapPercent)}</div>
+        </div>
         <div class="metric-card disk-summary"><div class="metric-top"><span class="metric-icon storage">◫</span><span class="k">Disk usage</span></div>
           <div class="disk-usage-list">${disks.length ? disks.map((disk) => {
             const used = pct(disk.used, disk.total);
@@ -143,7 +150,7 @@ async function viewHome() {
   };
   const refreshTiles = async () => {
     try {
-      const list = await api('GET', '/api/containers');
+      const list = await api('GET', '/api/containers?resources=1');
       list.sort((a, b) => (b.state === 'running') - (a.state === 'running'));
       $('#tiles').innerHTML = `<div class="tiles">${filesTile}${list.map(tile).join('')}</div>`
         + (list.length ? '' : `<div class="empty app-empty"><b>No other apps yet.</b><br>Browse the App store to install your first service.</div>`);
@@ -194,8 +201,18 @@ function renderNetworkGraph(rx, tx) {
 function tile(c) {
   const app = state.apps.find((item) => item.id === c.app);
   const ports = c.ports || [];
+  const resources = c.resources;
+  const monitor = c.state !== 'running' ? '' : resources
+    ? `<div class="resource-monitor">
+        <div class="resource-stat"><div class="resource-label"><span>CPU</span><b>${resources.cpu_available ? `${resources.cpu_percent.toFixed(1)}%` : '—'}</b></div>${gauge(resources.cpu_available ? Math.min(100, resources.cpu_percent) : 0)}</div>
+        <div class="resource-stat"><div class="resource-label"><span>RAM</span><b>${resources.memory_available ? `${pct(resources.memory_usage, resources.memory_limit)}%` : '—'}</b></div>
+          <div class="resource-detail">${fmtBytes(resources.memory_usage)}${resources.memory_available ? ` / ${fmtBytes(resources.memory_limit)}` : ''}</div>
+          ${gauge(resources.memory_available ? pct(resources.memory_usage, resources.memory_limit) : 0)}</div>
+      </div>`
+    : `<div class="resource-error" title="${esc(c.resource_error || '')}">Resource metrics unavailable</div>`;
   const inner = `<div class="app-tile-top"><span class="app-icon">${esc(app?.icon || '📦')}</span><i class="dot ${esc(c.state)}"></i></div>
     <span class="nm">${esc(c.name)}</span><span class="sub">${esc(c.image)}</span>
+    ${monitor}
     <span class="st"><i class="dot ${esc(c.state)}"></i>${esc(c.state === 'running' && ports.length ? 'Open on port ' + ports[0] : c.status)}</span>`;
   if (c.state === 'running' && ports.length) {
     return `<a class="tile app-tile" href="http://${esc(location.hostname)}:${ports[0]}" target="_blank" rel="noopener">${inner}</a>`;

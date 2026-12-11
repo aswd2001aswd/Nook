@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -72,14 +73,46 @@ func (d *Docker) call(method, path string, body, out any) error {
 }
 
 type Container struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Image   string `json:"image"`
-	State   string `json:"state"`
-	Status  string `json:"status"`
-	Ports   []int  `json:"ports"` // published host ports
-	App     string `json:"app,omitempty"`
-	Created int64  `json:"created"`
+	ID            string              `json:"id"`
+	Name          string              `json:"name"`
+	Image         string              `json:"image"`
+	State         string              `json:"state"`
+	Status        string              `json:"status"`
+	Ports         []int               `json:"ports"` // published host ports
+	App           string              `json:"app,omitempty"`
+	Created       int64               `json:"created"`
+	Resources     *ContainerResources `json:"resources,omitempty"`
+	ResourceError string              `json:"resource_error,omitempty"`
+}
+
+type ContainerResources struct {
+	CPUPercent      float64 `json:"cpu_percent"`
+	CPUAvailable    bool    `json:"cpu_available"`
+	MemoryUsage     uint64  `json:"memory_usage"`
+	MemoryLimit     uint64  `json:"memory_limit"`
+	MemoryAvailable bool    `json:"memory_available"`
+}
+
+type dockerContainerStats struct {
+	CPUStats struct {
+		CPUUsage struct {
+			TotalUsage uint64   `json:"total_usage"`
+			PerCPU     []uint64 `json:"percpu_usage"`
+		} `json:"cpu_usage"`
+		SystemCPUUsage uint64 `json:"system_cpu_usage"`
+		OnlineCPUs     uint64 `json:"online_cpus"`
+	} `json:"cpu_stats"`
+	PreCPUStats struct {
+		CPUUsage struct {
+			TotalUsage uint64 `json:"total_usage"`
+		} `json:"cpu_usage"`
+		SystemCPUUsage uint64 `json:"system_cpu_usage"`
+	} `json:"precpu_stats"`
+	MemoryStats struct {
+		Usage uint64            `json:"usage"`
+		Limit uint64            `json:"limit"`
+		Stats map[string]uint64 `json:"stats"`
+	} `json:"memory_stats"`
 }
 
 func (d *Docker) list() ([]Container, error) {
@@ -122,7 +155,73 @@ func (d *Docker) listHandler(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
+	if r.URL.Query().Get("resources") == "1" {
+		d.addContainerResources(list)
+	}
 	writeJSON(w, 200, list)
+}
+
+func (d *Docker) addContainerResources(containers []Container) {
+	const maxConcurrentStats = 8
+	semaphore := make(chan struct{}, maxConcurrentStats)
+	var wg sync.WaitGroup
+	for i := range containers {
+		if containers[i].State != "running" {
+			continue
+		}
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			semaphore <- struct{}{}
+			defer func() { <-semaphore }()
+			resources, err := d.containerResources(containers[index].ID)
+			if err != nil {
+				containers[index].ResourceError = err.Error()
+				return
+			}
+			containers[index].Resources = &resources
+		}(i)
+	}
+	wg.Wait()
+}
+
+func (d *Docker) containerResources(id string) (ContainerResources, error) {
+	var stats dockerContainerStats
+	if err := d.call("GET", "/containers/"+id+"/stats?stream=false", nil, &stats); err != nil {
+		return ContainerResources{}, err
+	}
+	resources := ContainerResources{
+		MemoryUsage:     stats.MemoryStats.Usage,
+		MemoryLimit:     stats.MemoryStats.Limit,
+		MemoryAvailable: stats.MemoryStats.Limit > 0,
+	}
+	cache, ok := stats.MemoryStats.Stats["total_inactive_file"]
+	if !ok {
+		cache, ok = stats.MemoryStats.Stats["inactive_file"]
+	}
+	if !ok {
+		cache = stats.MemoryStats.Stats["cache"]
+	}
+	if cache >= resources.MemoryUsage {
+		resources.MemoryUsage = 0
+	} else {
+		resources.MemoryUsage -= cache
+	}
+
+	if stats.CPUStats.CPUUsage.TotalUsage >= stats.PreCPUStats.CPUUsage.TotalUsage &&
+		stats.CPUStats.SystemCPUUsage > stats.PreCPUStats.SystemCPUUsage {
+		cpus := stats.CPUStats.OnlineCPUs
+		if cpus == 0 {
+			cpus = uint64(len(stats.CPUStats.CPUUsage.PerCPU))
+		}
+		if cpus > 0 {
+			cpuDelta := stats.CPUStats.CPUUsage.TotalUsage - stats.PreCPUStats.CPUUsage.TotalUsage
+			systemDelta := stats.CPUStats.SystemCPUUsage - stats.PreCPUStats.SystemCPUUsage
+			resources.CPUPercent = float64(cpuDelta) / float64(systemDelta) * float64(cpus) * 100
+			resources.CPUAvailable = true
+		}
+	}
+	return resources, nil
 }
 
 func (d *Docker) actionHandler(w http.ResponseWriter, r *http.Request) {

@@ -1,10 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -50,9 +50,100 @@ type Apps struct {
 	cfg    Config
 	docker *Docker
 	mu     sync.Mutex
+	jobsMu sync.RWMutex
+	jobs   map[string]*appInstallJob
 }
 
-func newApps(cfg Config, d *Docker) *Apps { return &Apps{cfg: cfg, docker: d} }
+func newApps(cfg Config, d *Docker) *Apps {
+	return &Apps{cfg: cfg, docker: d, jobs: map[string]*appInstallJob{}}
+}
+
+type appInstallJob struct {
+	mu       sync.RWMutex
+	status   string
+	phase    string
+	progress int
+	logs     []string
+	err      string
+	warning  string
+}
+
+const (
+	maxInstallLogLines     = 100
+	maxInstallLogLineBytes = 2048
+)
+
+type appInstallStatus struct {
+	Status   string   `json:"status"`
+	Phase    string   `json:"phase"`
+	Progress int      `json:"progress"`
+	Logs     []string `json:"logs"`
+	Error    string   `json:"error,omitempty"`
+	Warning  string   `json:"warning,omitempty"`
+}
+
+func newAppInstallJob() *appInstallJob {
+	return &appInstallJob{
+		status: "running", phase: "Preparing installation",
+		logs: []string{"Installation queued."},
+	}
+}
+
+func (j *appInstallJob) update(phase string, progress int) {
+	j.mu.Lock()
+	j.phase = phase
+	if progress > j.progress {
+		j.progress = progress
+	}
+	j.mu.Unlock()
+}
+
+func (j *appInstallJob) addLog(line string) {
+	j.mu.Lock()
+	j.logs = appendInstallLog(j.logs, line)
+	j.mu.Unlock()
+}
+
+func appendInstallLog(logs []string, line string) []string {
+	if len(line) > maxInstallLogLineBytes {
+		line = line[:maxInstallLogLineBytes] + "..."
+	}
+	logs = append(logs, line)
+	if len(logs) > maxInstallLogLines {
+		logs = append([]string(nil), logs[len(logs)-maxInstallLogLines:]...)
+	}
+	return logs
+}
+
+func (j *appInstallJob) complete(warning string) {
+	j.mu.Lock()
+	j.status, j.phase, j.progress, j.warning = "completed", "Installation complete", 100, warning
+	j.logs = appendInstallLog(j.logs, "Installation complete.")
+	j.mu.Unlock()
+}
+
+func (j *appInstallJob) fail(err error) {
+	j.mu.Lock()
+	j.status, j.phase = "failed", "Installation failed"
+	j.logs = appendInstallLog(j.logs, "Error: "+err.Error())
+	j.err = j.logs[len(j.logs)-1]
+	j.mu.Unlock()
+}
+
+func (j *appInstallJob) snapshot() appInstallStatus {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	return appInstallStatus{
+		Status: j.status, Phase: j.phase, Progress: j.progress,
+		Logs: append([]string{}, j.logs...), Error: j.err, Warning: j.warning,
+	}
+}
+
+func (j *appInstallJob) isRunning() bool {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	return j.status == "running"
+}
 
 var (
 	appImageRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,254}$`)
@@ -183,6 +274,13 @@ func (a *Apps) installHandler(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "Invalid app.")
 		return
 	}
+	a.jobsMu.RLock()
+	current := a.jobs[id]
+	a.jobsMu.RUnlock()
+	if current != nil && current.isRunning() {
+		writeErr(w, http.StatusConflict, "This app is already installing.")
+		return
+	}
 	var base *App
 	for _, app := range a.catalog() {
 		if app.ID == id {
@@ -197,8 +295,8 @@ func (a *Apps) installHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	overrides, err := a.readOverrides()
+	a.mu.Unlock()
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -219,16 +317,56 @@ func (a *Apps) installHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	a.jobsMu.Lock()
+	if current := a.jobs[id]; current != nil && current.isRunning() {
+		a.jobsMu.Unlock()
+		writeErr(w, http.StatusConflict, "This app is already installing.")
+		return
+	}
+	job := newAppInstallJob()
+	a.jobs[id] = job
+	a.jobsMu.Unlock()
+
+	go a.runInstallJob(id, &candidate, settings, job)
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "running"})
+}
+
+func (a *Apps) installStatusHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !idRe.MatchString(id) {
+		writeErr(w, http.StatusBadRequest, "Invalid app.")
+		return
+	}
+	a.jobsMu.RLock()
+	job := a.jobs[id]
+	a.jobsMu.RUnlock()
+	if job == nil {
+		writeErr(w, http.StatusNotFound, "No installation progress is available for this app.")
+		return
+	}
+	writeJSON(w, http.StatusOK, job.snapshot())
+}
+
+func (a *Apps) runInstallJob(id string, candidate *App, settings AppSettings, job *appInstallJob) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	job.update("Checking current installation", 2)
+	overrides, err := a.readOverrides()
+	if err != nil {
+		job.fail(err)
+		return
+	}
 	containers, err := a.docker.list()
 	if err != nil {
-		writeErr(w, http.StatusServiceUnavailable, err.Error())
+		job.fail(err)
 		return
 	}
 	var old *Container
 	for i := range containers {
 		if containers[i].App == id {
 			if old != nil {
-				writeErr(w, http.StatusConflict, "More than one container is labeled for this app. Remove the duplicate before editing it.")
+				job.fail(errors.New("More than one container is labeled for this app. Remove the duplicate before editing it."))
 				return
 			}
 			old = &containers[i]
@@ -238,15 +376,16 @@ func (a *Apps) installHandler(w http.ResponseWriter, r *http.Request) {
 	oldOverrides, oldExists := overrides[id]
 	overrides[id] = settings
 	if err := a.writeOverrides(overrides); err != nil {
-		writeErr(w, http.StatusInternalServerError, "Could not save app settings: "+err.Error())
+		job.fail(fmt.Errorf("Could not save app settings: %w", err))
 		return
 	}
 
+	job.update("Starting installation", 5)
 	var warning string
 	if old == nil {
-		err = a.install(&candidate)
+		err = a.installWithJob(candidate, job)
 	} else {
-		warning, err = a.redeploy(&candidate, *old)
+		warning, err = a.redeployWithJob(candidate, *old, job)
 	}
 	if err != nil {
 		if oldExists {
@@ -257,10 +396,13 @@ func (a *Apps) installHandler(w http.ResponseWriter, r *http.Request) {
 		if rollbackErr := a.writeOverrides(overrides); rollbackErr != nil {
 			err = fmt.Errorf("%w (could not restore saved settings: %v)", err, rollbackErr)
 		}
-		writeErr(w, http.StatusBadGateway, err.Error())
+		job.fail(err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "warning": warning})
+	if warning != "" {
+		job.addLog(warning)
+	}
+	job.complete(warning)
 }
 
 func validateAppSettings(app App) error {
@@ -323,12 +465,24 @@ func splitImage(img string) (name, tag string) {
 }
 
 func (a *Apps) install(app *App) error {
-	if err := a.pullImage(app.Image); err != nil {
+	return a.installWithJob(app, nil)
+}
+
+func (a *Apps) installWithJob(app *App, job *appInstallJob) error {
+	if err := a.pullImage(app.Image, job); err != nil {
 		return err
+	}
+	if job != nil {
+		job.update("Creating container", 92)
+		job.addLog("Creating container.")
 	}
 	id, err := a.createContainer(app, "nook-"+app.ID)
 	if err != nil {
 		return err
+	}
+	if job != nil {
+		job.update("Starting container", 97)
+		job.addLog("Starting container.")
 	}
 	if err := a.docker.call("POST", "/containers/"+id+"/start", nil, nil); err != nil {
 		cleanupErr := a.removeContainer(id)
@@ -340,17 +494,93 @@ func (a *Apps) install(app *App) error {
 	return nil
 }
 
-func (a *Apps) pullImage(image string) error {
+func (a *Apps) pullImage(image string, job *appInstallJob) error {
 	name, tag := splitImage(image)
 	query := url.Values{"fromImage": {name}}
 	if tag != "" {
 		query.Set("tag", tag)
 	}
+	if job != nil {
+		job.update("Pulling image", 5)
+		job.addLog("Pulling image " + image + ".")
+	}
 	resp, err := a.docker.do("POST", "/images/create?"+query.Encode(), nil)
 	if err != nil {
 		return fmt.Errorf("Docker is not reachable. Check that it is running and that Nook can read %s.", a.docker.sock)
 	}
-	stream, readErr := io.ReadAll(resp.Body)
+	type layerProgress struct {
+		current uint64
+		total   uint64
+		done    bool
+	}
+	type pullEvent struct {
+		Status         string `json:"status"`
+		ID             string `json:"id"`
+		Progress       string `json:"progress"`
+		ProgressDetail struct {
+			Current uint64 `json:"current"`
+			Total   uint64 `json:"total"`
+		} `json:"progressDetail"`
+		Error       string `json:"error"`
+		ErrorDetail struct {
+			Message string `json:"message"`
+		} `json:"errorDetail"`
+	}
+	layers := map[string]layerProgress{}
+	var pullError string
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 64*1024), 1<<20)
+	for scanner.Scan() {
+		line := scanner.Text()
+		var event pullEvent
+		if err := json.Unmarshal([]byte(line), &event); err != nil {
+			if job != nil {
+				job.addLog(line)
+			}
+			continue
+		}
+		if event.Status != "" {
+			message := event.Status
+			if event.ID != "" {
+				message = event.ID + ": " + message
+			}
+			if event.Progress != "" {
+				message += " " + event.Progress
+			}
+			if job != nil {
+				job.addLog(message)
+			}
+		}
+		if event.ErrorDetail.Message != "" {
+			pullError = event.ErrorDetail.Message
+		} else if event.Error != "" {
+			pullError = event.Error
+		}
+		if event.ID != "" {
+			layer := layers[event.ID]
+			if event.ProgressDetail.Total > 0 {
+				layer.total = event.ProgressDetail.Total
+				layer.current = event.ProgressDetail.Current
+			}
+			if event.Status == "Pull complete" || event.Status == "Already exists" {
+				layer.done = true
+			}
+			if layer.done && layer.total > 0 {
+				layer.current = layer.total
+			}
+			layers[event.ID] = layer
+			var currentBytes, totalBytes float64
+			for _, progress := range layers {
+				currentBytes += float64(progress.current)
+				totalBytes += float64(progress.total)
+			}
+			if job != nil && totalBytes > 0 {
+				progress := 5 + int(84*currentBytes/totalBytes)
+				job.update("Pulling image", progress)
+			}
+		}
+	}
+	readErr := scanner.Err()
 	closeErr := resp.Body.Close()
 	if readErr != nil {
 		return fmt.Errorf("Could not read the image download response: %w", readErr)
@@ -358,8 +588,15 @@ func (a *Apps) pullImage(image string) error {
 	if closeErr != nil {
 		return fmt.Errorf("Could not close the image download response: %w", closeErr)
 	}
-	if resp.StatusCode >= 300 || strings.Contains(string(stream), `"errorDetail"`) {
+	if resp.StatusCode >= 300 || pullError != "" {
+		if pullError != "" {
+			return fmt.Errorf("Could not download image %s: %s", image, pullError)
+		}
 		return fmt.Errorf("Could not download image %s.", image)
+	}
+	if job != nil {
+		job.update("Image downloaded", 90)
+		job.addLog("Image download complete.")
 	}
 	return nil
 }
@@ -420,22 +657,42 @@ func (a *Apps) createContainer(app *App, name string) (string, error) {
 }
 
 func (a *Apps) redeploy(app *App, old Container) (string, error) {
-	if err := a.pullImage(app.Image); err != nil {
+	return a.redeployWithJob(app, old, nil)
+}
+
+func (a *Apps) redeployWithJob(app *App, old Container, job *appInstallJob) (string, error) {
+	if err := a.pullImage(app.Image, job); err != nil {
 		return "", err
 	}
 	tempName := fmt.Sprintf("nook-%s-update-%x", app.ID, time.Now().UnixNano())
+	if job != nil {
+		job.update("Creating replacement container", 92)
+		job.addLog("Creating replacement container.")
+	}
 	newID, err := a.createContainer(app, tempName)
 	if err != nil {
 		return "", err
 	}
 	oldWasRunning := old.State == "running"
 	if oldWasRunning {
+		if job != nil {
+			job.update("Stopping previous container", 94)
+			job.addLog("Stopping previous container.")
+		}
 		if err := a.docker.call("POST", "/containers/"+old.ID+"/stop", nil, nil); err != nil {
 			return "", a.rollbackRedeploy(newID, old, false, fmt.Errorf("Could not stop the existing app: %w", err))
 		}
 	}
+	if job != nil {
+		job.update("Starting replacement container", 97)
+		job.addLog("Starting replacement container.")
+	}
 	if err := a.docker.call("POST", "/containers/"+newID+"/start", nil, nil); err != nil {
 		return "", a.rollbackRedeploy(newID, old, oldWasRunning, fmt.Errorf("Could not start the edited app: %w", err))
+	}
+	if job != nil {
+		job.update("Removing previous container", 99)
+		job.addLog("Removing previous container.")
 	}
 	if err := a.removeContainer(old.ID); err != nil {
 		return "", a.rollbackRedeploy(newID, old, oldWasRunning, fmt.Errorf("Could not remove the previous app container: %w", err))

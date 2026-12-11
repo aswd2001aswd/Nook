@@ -110,6 +110,7 @@ func main() {
 
 	mux.HandleFunc("GET /api/apps", p(apps.listHandler))
 	mux.HandleFunc("POST /api/apps/{id}/install", p(apps.installHandler))
+	mux.HandleFunc("GET /api/apps/{id}/install-progress", p(apps.installStatusHandler))
 
 	mux.HandleFunc("POST /api/compose/import", p(compose.importHandler))
 

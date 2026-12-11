@@ -7,7 +7,7 @@ A small personal-cloud dashboard, written from scratch in Go (standard library o
 - First-run account setup, signed-cookie sessions, CSRF header check, login rate limiting
 - Live system stats: CPU, memory, storage, network, load, uptime, temperature
 - Docker containers: list, start, stop, restart, logs, remove (via the Docker Engine socket)
-- App store: JSON app definitions, customizable installs, and safe container redeployment with persistent app data
+- App store: JSON app definitions, customizable installs with live progress and image-pull output, and safe container redeployment with persistent app data
 - Compose import: validate and deploy uploaded or pasted YAML with Docker Compose
 - Storage: mount existing filesystem partitions persistently under `/mnt/nook`
 - Network storage: mount NFS and SMB/CIFS shares persistently in the Files app

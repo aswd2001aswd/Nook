@@ -268,7 +268,7 @@ function showAppEditor(app, initial = {}) {
   const ports = initial.ports ?? (app.ports || []).map((p) => `${p.host}:${p.container}`).join('\n');
   const volumes = initial.volumes ?? (app.volumes || []).map((v) => `${v.host}:${v.container}`).join('\n');
   const env = initial.env ?? Object.entries(app.env || {}).map(([k, v]) => `${k}=${v}`).join('\n');
-  dlg.innerHTML = `<form id="appEditForm" class="form-card">
+  dlg.innerHTML = `<form id="appEditForm" class="form-card" novalidate>
     <h2>${app.installed ? 'Edit install' : 'Customize install'}: ${esc(app.name)}</h2>
     <p class="sub">App data stays under Files / Data / ${esc(app.id)}. Use {data} paths for volumes so data remains there.</p>
     <label>Container image<input type="text" name="image" value="${esc(image)}" required></label>
@@ -276,11 +276,13 @@ function showAppEditor(app, initial = {}) {
     <label>Volumes, one host:container mapping per line<textarea name="volumes" rows="4" placeholder="{data}/config:/config">${esc(volumes)}</textarea></label>
     <label>Environment, one KEY=value per line<textarea name="env" rows="4" placeholder="TZ=UTC">${esc(env)}</textarea></label>
     ${app.installed ? '<p class="sub">Saving stops and replaces the running container. Changing volume mappings can make the new container use different files; existing data is not deleted.</p>' : ''}
+    <div class="err" id="appEditError" role="status" aria-live="polite"></div>
     <div class="form-actions"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">${app.installed ? 'Save and redeploy' : 'Install app'}</button></div>
   </form>`;
   dlg.showModal();
   $('#appEditForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    $('#appEditError').textContent = '';
     const form = e.currentTarget;
     const values = Object.fromEntries(new FormData(form).entries());
     let settings;
@@ -304,25 +306,70 @@ function showAppEditor(app, initial = {}) {
           return out;
         }, {}),
       };
-    } catch (err) { toast(err.message); return; }
+      if (!settings.image) throw new Error('Enter a container image reference.');
+    } catch (err) { $('#appEditError').textContent = err.message; return; }
 
     dlg.close();
     const description = app.installed
       ? 'Nook will stop and replace the existing container. Files are preserved, but changed volume mappings can point to different folders.'
       : 'Nook will pull this image and create a container with the selected ports, volumes, and environment.';
-    if (!await confirmBox(app.installed ? `Redeploy ${app.name}?` : `Install ${app.name}?`, description, app.installed ? 'Save and redeploy' : 'Install app')) {
+    if (app.installed && !await confirmBox(`Redeploy ${app.name}?`, description, 'Save and redeploy')) {
       return showAppEditor(app, values);
     }
     try {
-      const result = await api('POST', `/api/apps/${encodeURIComponent(app.id)}/install`, settings);
-      dlg.close();
-      toast(result.warning || (app.installed ? `${app.name} updated.` : `${app.name} installed.`));
-      viewStore();
+      const result = await monitorAppInstall(app, app.installed, () => api('POST', `/api/apps/${encodeURIComponent(app.id)}/install`, settings));
+      if (result.status === 'failed') toast(result.error || 'Installation failed.');
     } catch (err) {
+      if (dlg.open) dlg.close();
       toast(err.message);
-      showAppEditor(app, values);
+      if (state.view === 'store') {
+        showAppEditor(app, values);
+        $('#appEditError').textContent = err.message;
+      }
     }
   });
+}
+
+async function monitorAppInstall(app, wasInstalled, startInstall) {
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<div class="install-monitor">
+    <div class="row"><h2>Installing ${esc(app.name)}</h2><b id="installPercent">0%</b></div>
+    <p id="installPhase" class="sub" aria-live="polite">Preparing installation</p>
+    <div id="installProgress" class="install-progress" role="progressbar" aria-label="Installation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="installProgressBar"></i></div>
+    <div class="install-actions"><button class="btn sm" type="button" data-act="install-logs">View installation output</button><button class="btn sm" type="button" data-act="install-hide">Hide monitor</button></div>
+    <pre id="installOutput" hidden></pre>
+    <p class="sub install-hint">Installation continues if you hide this monitor.</p>
+  </div>`;
+  dlg.showModal();
+  await startInstall();
+  while (true) {
+    const status = await api('GET', `/api/apps/${encodeURIComponent(app.id)}/install-progress`);
+    const progress = Math.max(0, Math.min(100, status.progress || 0));
+    $('#installPercent').textContent = `${progress}%`;
+    $('#installPhase').textContent = status.phase || 'Installing';
+    $('#installProgress').setAttribute('aria-valuenow', progress);
+    $('#installProgressBar').style.width = `${progress}%`;
+    const output = $('#installOutput');
+    output.textContent = (status.logs || []).join('\n');
+    if (!output.hidden) output.scrollTop = output.scrollHeight;
+
+    if (status.status === 'completed') {
+      if (dlg.open) dlg.close();
+      toast(status.warning || `${app.name} ${wasInstalled ? 'updated' : 'installed'}.`);
+      if (state.view === 'store') viewStore();
+      return status;
+    }
+    if (status.status === 'failed') {
+      output.hidden = false;
+      $('#installPhase').textContent = status.error || 'Installation failed.';
+      $('#installPhase').classList.add('install-error');
+      dlg.querySelector('[data-act="install-logs"]').textContent = 'Hide installation output';
+      dlg.querySelector('[data-act="install-hide"]').textContent = 'Close';
+      $('.install-hint').textContent = 'Installation failed. Review the output above for details.';
+      return status;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 800));
+  }
 }
 
 /* ---------- compose ---------- */
@@ -727,6 +774,14 @@ document.addEventListener('click', async (e) => {
   try {
     switch (d.act) {
       case 'close': return $('#dlg').close();
+      case 'install-logs': {
+        const output = $('#installOutput');
+        output.hidden = !output.hidden;
+        el.textContent = output.hidden ? 'View installation output' : 'Hide installation output';
+        if (!output.hidden) output.scrollTop = output.scrollHeight;
+        return;
+      }
+      case 'install-hide': return $('#dlg').close();
       case 'logout': await api('POST', '/api/auth/logout'); return boot();
       case 'cstart': case 'cstop': case 'crestart': {
         el.disabled = true;

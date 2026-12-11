@@ -110,6 +110,14 @@ dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--p
 dialog::backdrop { background: rgba(10, 18, 24, .5); }
 dialog pre { background: var(--fog); border-radius: 8px; padding: 12px; max-height: 60vh; overflow: auto; font: 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
 dialog .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.install-monitor { display: flex; flex-direction: column; gap: 12px; }
+.install-monitor .row { margin: 0; }
+.install-monitor h2 { margin: 0; }
+.install-progress { height: 9px; overflow: hidden; border-radius: 99px; background: var(--line); }
+.install-progress i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--harbor); transition: width .35s ease; }
+.install-actions { display: flex; justify-content: space-between; gap: 8px; }
+.install-hint { margin: 0; font-size: 12px; }
+.install-error { color: var(--brick) !important; }
 
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--fog); padding: 10px 16px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90vw; }
 #toast.show { opacity: 1; }

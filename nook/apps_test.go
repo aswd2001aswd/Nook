@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 )
 
 type roundTripperFunc func(*http.Request) (*http.Response, error)
@@ -123,7 +125,8 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1.41/containers/json":
 			_, _ = io.WriteString(w, `[{"Id":"oldcontainer123456","Names":["/nook-jellyfin"],"Image":"jellyfin/jellyfin:latest","State":"running","Status":"Up","Created":1,"Labels":{"nook.app":"jellyfin"},"Ports":[]}]`)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1.41/images/create":
-			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, "{\"status\":\"Downloading\",\"id\":\"layer-a\",\"progress\":\"25B / 100B\",\"progressDetail\":{\"current\":25,\"total\":100}}\n"+
+				"{\"status\":\"Pull complete\",\"id\":\"layer-a\"}\n")
 		case r.Method == http.MethodPost && r.URL.Path == "/v1.41/containers/create":
 			var spec struct {
 				Image string
@@ -169,8 +172,32 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	res := httptest.NewRecorder()
 	apps.installHandler(res, req)
 
-	if res.Code != http.StatusOK {
+	if res.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
+	}
+	apps.jobsMu.RLock()
+	job := apps.jobs["jellyfin"]
+	apps.jobsMu.RUnlock()
+	if job == nil {
+		t.Fatal("install job was not created")
+	}
+	var status appInstallStatus
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		status = job.snapshot()
+		if status.Status != "running" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("installation job did not finish")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	logOutput := strings.Join(status.Logs, "\n")
+	if status.Status != "completed" || status.Progress != 100 ||
+		!strings.Contains(logOutput, "layer-a: Downloading 25B / 100B") ||
+		!strings.Contains(logOutput, "Installation complete.") {
+		t.Fatalf("installation status = %#v", status)
 	}
 	if deployedImage != settings.Image {
 		t.Fatalf("deployed image = %q, want %q", deployedImage, settings.Image)
@@ -193,5 +220,14 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	}
 	if overrides["jellyfin"].Image != settings.Image {
 		t.Fatalf("saved image = %q, want %q", overrides["jellyfin"].Image, settings.Image)
+	}
+	statusReq := httptest.NewRequest(http.MethodGet, "/api/apps/jellyfin/install-progress", nil)
+	statusReq.SetPathValue("id", "jellyfin")
+	statusRes := httptest.NewRecorder()
+	apps.installStatusHandler(statusRes, statusReq)
+	var reported appInstallStatus
+	if statusRes.Code != http.StatusOK || json.Unmarshal(statusRes.Body.Bytes(), &reported) != nil ||
+		reported.Status != "completed" || reported.Progress != 100 || !strings.Contains(strings.Join(reported.Logs, "\n"), "layer-a: Downloading") {
+		t.Fatalf("install status endpoint = %d %s", statusRes.Code, statusRes.Body.String())
 	}
 }

@@ -302,7 +302,7 @@ async function showAppEditor(app, initial = {}) {
   const network = initial.network ?? app.network ?? 'bridge';
   const listText = (key, values, format) => typeof initial[key] === 'string'
     ? initial[key] : (initial[key] ?? values ?? []).map(format).join('\n');
-  const ports = listText('ports', app.ports, (p) => `${p.host}:${p.container}:${p.protocol || 'tcp'}`);
+  const portRows = Array.isArray(initial.ports) ? initial.ports : app.ports || [];
   const volumeRows = Array.isArray(initial.volumes) ? initial.volumes : app.volumes || [];
   const deviceRows = Array.isArray(initial.devices) ? initial.devices : app.devices || [];
   const envRows = Array.isArray(initial.env)
@@ -319,19 +319,30 @@ async function showAppEditor(app, initial = {}) {
   const renderVolumeRow = (volume = {}) => `<div class="setting-row" data-setting-row="volume">
     <label>Host storage<input type="text" data-volume-host value="${esc(volume.host || '')}" placeholder="/DATA/Media"></label>
     <label>Container storage<input type="text" data-volume-container value="${esc(volume.container || '')}" placeholder="/Media"></label>
-    <button class="btn sm danger" type="button" data-row-remove aria-label="Remove volume">Remove</button>
+    <button class="btn sm danger" type="button" data-row-remove aria-label="Remove volume row">Remove row</button>
   </div>`;
   const renderEnvRow = (env = {}) => `<div class="setting-row" data-setting-row="environment">
     <label>Key<input type="text" data-env-key value="${esc(env.key || '')}" placeholder="TZ"></label>
     <label>Value<input type="text" data-env-value value="${esc(env.value || '')}" placeholder="Etc/UTC"></label>
-    <button class="btn sm danger" type="button" data-row-remove aria-label="Remove environment variable">Remove</button>
+    <button class="btn sm danger" type="button" data-row-remove aria-label="Remove environment variable row">Remove row</button>
   </div>`;
-  const renderDeviceRow = (device = {}) => `<div class="setting-row" data-setting-row="device">
+  const renderDeviceRow = (device = {}) => `<div class="setting-row" data-setting-row="device" data-device-permissions="${esc(device.permissions || '')}">
     <label>Host<input type="text" data-device-host value="${esc(device.host || '')}" placeholder="/dev/dri"></label>
     <label>Container<input type="text" data-device-container value="${esc(device.container || '')}" placeholder="/dev/dri"></label>
-    <label>Permissions<input type="text" data-device-permissions value="${esc(device.permissions || '')}" placeholder="rwm"></label>
-    <button class="btn sm danger" type="button" data-row-remove aria-label="Remove device">Remove</button>
+    <button class="btn sm danger" type="button" data-row-remove aria-label="Remove device row">Remove row</button>
   </div>`;
+  const renderPortRow = (port = {}) => {
+    const protocol = String(port.protocol || 'tcp').toLowerCase();
+    return `<div class="setting-row" data-setting-row="port">
+      <label>Host<input type="number" data-port-host min="0" max="65535" value="${esc(port.host ?? '')}" placeholder="8096"></label>
+      <label>Container<input type="number" data-port-container min="1" max="65535" value="${esc(port.container ?? '')}" placeholder="8096"></label>
+      <label>Protocol<select data-port-protocol>
+        <option value="tcp" ${protocol === 'tcp' ? 'selected' : ''}>TCP</option>
+        <option value="udp" ${protocol === 'udp' ? 'selected' : ''}>UDP</option>
+      </select></label>
+      <button class="btn sm danger" type="button" data-row-remove aria-label="Remove port row">Remove row</button>
+    </div>`;
+  };
   dlg.innerHTML = `<form id="appEditForm" class="form-card" novalidate>
     <h2>${app.installed ? 'Edit container' : 'Customize install'}: ${esc(app.name)}</h2>
     <p class="sub">App data stays under Files / Data / ${esc(title)}. Use {data} or /DATA paths for volumes.</p>
@@ -352,19 +363,20 @@ async function showAppEditor(app, initial = {}) {
       </select></label>
     </div></section>
     <section class="editor-section"><h3>Ports</h3>
-      <label>Host:Container:Protocol, one mapping per line<textarea name="ports" rows="4" placeholder="8096:8096:tcp">${esc(ports)}</textarea></label>
+      <div class="setting-row-list" data-row-list="ports">${(portRows.length ? portRows : [{}]).map(renderPortRow).join('')}</div>
+      <button class="btn sm" type="button" data-row-add="ports" aria-label="Add port row">+ Add row</button>
     </section>
     <section class="editor-section"><h3>Volumes</h3>
       <div class="setting-row-list" data-row-list="volumes">${(volumeRows.length ? volumeRows : [{}]).map(renderVolumeRow).join('')}</div>
-      <button class="btn sm" type="button" data-row-add="volumes">+ Add volume</button>
+      <button class="btn sm" type="button" data-row-add="volumes" aria-label="Add volume row">+ Add row</button>
     </section>
     <section class="editor-section"><h3>Environment Variables</h3>
       <div class="setting-row-list" data-row-list="environment">${(envRows.length ? envRows : [{}]).map(renderEnvRow).join('')}</div>
-      <button class="btn sm" type="button" data-row-add="environment">+ Add variable</button>
+      <button class="btn sm" type="button" data-row-add="environment" aria-label="Add environment variable row">+ Add row</button>
     </section>
     <section class="editor-section"><h3>Advanced</h3>
       <div class="setting-row-list" data-row-list="devices">${(deviceRows.length ? deviceRows : [{}]).map(renderDeviceRow).join('')}</div>
-      <button class="btn sm" type="button" data-row-add="devices">+ Add device</button>
+      <button class="btn sm" type="button" data-row-add="devices" aria-label="Add device row">+ Add row</button>
       <label>Container Command, one argument per line<textarea name="command" rows="3">${esc(command)}</textarea></label>
       <label>Container Capabilities (cap-add), one per line<textarea name="cap_add" rows="3" placeholder="NET_ADMIN">${esc(capabilities)}</textarea></label>
       <label class="checkbox-label"><input type="checkbox" name="privileged" ${privileged ? 'checked' : ''}> Privileged</label>
@@ -380,6 +392,7 @@ async function showAppEditor(app, initial = {}) {
   dlg.showModal();
   const form = $('#appEditForm');
   const rowRenderers = {
+    ports: renderPortRow,
     volumes: renderVolumeRow,
     environment: renderEnvRow,
     devices: renderDeviceRow,
@@ -430,15 +443,25 @@ async function showAppEditor(app, initial = {}) {
       const devices = [...form.querySelectorAll('[data-setting-row="device"]')].map((row) => ({
         host: row.querySelector('[data-device-host]').value.trim(),
         container: row.querySelector('[data-device-container]').value.trim(),
-        permissions: row.querySelector('[data-device-permissions]').value.trim(),
+        permissions: row.dataset.devicePermissions || '',
       })).filter((device) => {
         if (!device.host && !device.container && !device.permissions) return false;
         if (!device.host || !device.container) throw new Error('Each device needs both host and container paths.');
         return true;
       });
+      const ports = [...form.querySelectorAll('[data-setting-row="port"]')].map((row) => ({
+        host: row.querySelector('[data-port-host]').value,
+        container: row.querySelector('[data-port-container]').value,
+        protocol: row.querySelector('[data-port-protocol]').value,
+      })).filter((port) => {
+        if (!port.host && !port.container) return false;
+        if (!port.host || !port.container) throw new Error('Each port needs both host and container port numbers.');
+        return true;
+      }).map((port) => ({ host: Number(port.host), container: Number(port.container), protocol: port.protocol }));
       values.volumes = volumes;
       values.env = environment;
       values.devices = devices;
+      values.ports = ports;
       settings = {
         image: String(values.image).trim(),
         name: String(values.name).trim(),
@@ -450,11 +473,7 @@ async function showAppEditor(app, initial = {}) {
         privileged: Boolean(form.elements.privileged.checked),
         restart_policy: values.restart_policy,
         hostname: String(values.hostname).trim(),
-        ports: String(values.ports).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
-          const parts = line.split(':');
-          if (parts.length < 2 || parts.length > 3 || !parts.slice(0, 2).every((part) => /^\d+$/.test(part)) || (parts[2] && !/^(tcp|udp)$/i.test(parts[2]))) throw new Error('Ports must use host:container[:tcp|udp] on each line.');
-          return { host: Number(parts[0]), container: Number(parts[1]), protocol: (parts[2] || 'tcp').toLowerCase() };
-        }),
+        ports,
         volumes,
         env,
         devices,

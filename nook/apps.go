@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -18,15 +19,17 @@ import (
 
 // App is a store entry. The format is versioned so it can grow without breaking old files.
 type App struct {
-	Schema      int               `json:"schema"`
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	Description string            `json:"description"`
-	Icon        string            `json:"icon"`
-	Image       string            `json:"image"`
-	Ports       []PortMap         `json:"ports"`
-	Volumes     []VolumeMap       `json:"volumes"`
-	Env         map[string]string `json:"env"`
+	Schema        int               `json:"schema"`
+	ID            string            `json:"id"`
+	Name          string            `json:"name"`
+	Description   string            `json:"description"`
+	Icon          string            `json:"icon"`
+	Image         string            `json:"image"`
+	Ports         []PortMap         `json:"ports"`
+	Volumes       []VolumeMap       `json:"volumes"`
+	Env           map[string]string `json:"env"`
+	CPULimit      float64           `json:"cpu_limit"`
+	MemoryLimitMB int64             `json:"memory_limit_mb"`
 }
 
 type PortMap struct {
@@ -40,10 +43,12 @@ type VolumeMap struct {
 }
 
 type AppSettings struct {
-	Image   string            `json:"image"`
-	Ports   []PortMap         `json:"ports"`
-	Volumes []VolumeMap       `json:"volumes"`
-	Env     map[string]string `json:"env"`
+	Image         string            `json:"image"`
+	Ports         []PortMap         `json:"ports"`
+	Volumes       []VolumeMap       `json:"volumes"`
+	Env           map[string]string `json:"env"`
+	CPULimit      float64           `json:"cpu_limit"`
+	MemoryLimitMB int64             `json:"memory_limit_mb"`
 }
 
 type Apps struct {
@@ -251,6 +256,7 @@ func appSettings(app App) AppSettings {
 	settings := AppSettings{
 		Image: app.Image, Ports: append([]PortMap(nil), app.Ports...),
 		Volumes: append([]VolumeMap(nil), app.Volumes...), Env: map[string]string{},
+		CPULimit: app.CPULimit, MemoryLimitMB: app.MemoryLimitMB,
 	}
 	for k, v := range app.Env {
 		settings.Env[k] = v
@@ -262,6 +268,8 @@ func applyAppSettings(app *App, settings AppSettings) {
 	app.Image = settings.Image
 	app.Ports = append([]PortMap(nil), settings.Ports...)
 	app.Volumes = append([]VolumeMap(nil), settings.Volumes...)
+	app.CPULimit = settings.CPULimit
+	app.MemoryLimitMB = settings.MemoryLimitMB
 	app.Env = map[string]string{}
 	for k, v := range settings.Env {
 		app.Env[k] = v
@@ -408,6 +416,13 @@ func (a *Apps) runInstallJob(id string, candidate *App, settings AppSettings, jo
 func validateAppSettings(app App) error {
 	if !appImageRe.MatchString(app.Image) {
 		return errors.New("Enter a valid container image reference.")
+	}
+	if math.IsNaN(app.CPULimit) || math.IsInf(app.CPULimit, 0) || app.CPULimit < 0 || app.CPULimit > 1024 ||
+		(app.CPULimit > 0 && app.CPULimit < 0.01) {
+		return errors.New("CPU limit must be 0 (unlimited) or between 0.01 and 1024 cores.")
+	}
+	if app.MemoryLimitMB < 0 || app.MemoryLimitMB > 1<<20 || (app.MemoryLimitMB > 0 && app.MemoryLimitMB < 6) {
+		return errors.New("RAM limit must be 0 (unlimited) or between 6 and 1048576 MiB.")
 	}
 	if len(app.Ports) > 64 || len(app.Volumes) > 64 || len(app.Env) > 128 {
 		return errors.New("App settings exceed the allowed number of ports, volumes, or environment variables.")
@@ -634,16 +649,23 @@ func (a *Apps) createContainer(app *App, name string) (string, error) {
 		v := app.Env[k]
 		env = append(env, k+"="+v)
 	}
+	hostConfig := map[string]any{
+		"PortBindings":  bindings,
+		"Binds":         binds,
+		"RestartPolicy": map[string]string{"Name": "unless-stopped"},
+	}
+	if app.CPULimit > 0 {
+		hostConfig["NanoCpus"] = int64(math.Round(app.CPULimit * 1_000_000_000))
+	}
+	if app.MemoryLimitMB > 0 {
+		hostConfig["Memory"] = app.MemoryLimitMB * 1024 * 1024
+	}
 	spec := map[string]any{
 		"Image":        app.Image,
 		"Env":          env,
 		"Labels":       map[string]string{"nook.app": app.ID},
 		"ExposedPorts": exposed,
-		"HostConfig": map[string]any{
-			"PortBindings":  bindings,
-			"Binds":         binds,
-			"RestartPolicy": map[string]string{"Name": "unless-stopped"},
-		},
+		"HostConfig":   hostConfig,
 	}
 
 	var created struct{ Id string }

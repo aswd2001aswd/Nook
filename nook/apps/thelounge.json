@@ -1,0 +1,1 @@
+{"schema":1,"id":"thelounge","name":"Thelounge (LinuxServer.io)","description":"(a fork of shoutIRC) is a web IRC client that you host on your own server.","icon":"📦","image":"linuxserver/thelounge:4.5.2","ports":[{"host":9000,"container":9000}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC"}}

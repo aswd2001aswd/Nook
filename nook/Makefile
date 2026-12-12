@@ -6,6 +6,7 @@ build:
 install:
 	@test "$$(id -u)" -eq 0 || { echo "Run 'sudo make install' as root."; exit 1; }
 	@systemctl show-environment >/dev/null 2>&1 || { echo "A running systemd system is required to install the startup service."; exit 1; }
+	sh ./install-deps.sh
 	install -d -m 0755 /opt/nook /var/lib/nook
 	go build -trimpath -ldflags "-s -w" -o /opt/nook/nook .
 	install -m 0644 nook.service /etc/systemd/system/nook.service

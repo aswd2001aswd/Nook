@@ -1,0 +1,1 @@
+{"schema":1,"id":"adguardhome-sync","name":"Adguardhome sync (LinuxServer.io)","description":"A tool to synchronize AdGuardHome config to replica instances.","icon":"📦","image":"linuxserver/adguardhome-sync:0.10.2","ports":[{"host":8080,"container":8080}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC","CONFIGFILE":""}}

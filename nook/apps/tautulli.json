@@ -1,0 +1,1 @@
+{"schema":1,"id":"tautulli","name":"Tautulli (LinuxServer.io)","description":"A python based web application for monitoring, analytics and notifications for Plex Media Server.","icon":"📦","image":"linuxserver/tautulli:2.19.2","ports":[{"host":8181,"container":8181}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC"}}

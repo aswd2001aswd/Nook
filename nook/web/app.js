@@ -211,14 +211,17 @@ function tile(c) {
           ${gauge(resources.memory_available ? pct(resources.memory_usage, resources.memory_limit) : 0)}</div>
       </div>`
     : `<div class="resource-error" title="${esc(c.resource_error || '')}">Resource metrics unavailable</div>`;
-  const inner = `<div class="app-tile-top"><span class="app-icon">${esc(app?.icon || '📦')}</span><i class="dot ${esc(c.state)}"></i></div>
-    <span class="nm">${esc(c.name)}</span><span class="sub">${esc(c.image)}</span>
-    ${monitor}
+  const contents = `<div class="app-tile-top"><span class="app-icon">${esc(app?.icon || '📦')}</span><i class="dot ${esc(c.state)}"></i></div>
+    <span class="nm">${esc(c.name)}</span><span class="sub">${esc(c.image)}</span>${monitor}
     <span class="st"><i class="dot ${esc(c.state)}"></i>${esc(c.state === 'running' && ports.length ? 'Open on port ' + ports[0] : c.status)}</span>`;
-  if (c.state === 'running' && ports.length) {
-    return `<a class="tile app-tile" href="http://${esc(location.hostname)}:${ports[0]}" target="_blank" rel="noopener">${inner}</a>`;
-  }
-  return `<div class="tile app-tile">${inner}</div>`;
+  const link = c.state === 'running' && ports.length
+    ? `<a class="app-tile-link" href="http://${esc(location.hostname)}:${ports[0]}" target="_blank" rel="noopener">${contents}</a>`
+    : `<div class="app-tile-link">${contents}</div>`;
+  const actions = `<div class="app-tile-actions">${app ? `<button class="btn sm" type="button" data-act="home-appedit" data-id="${esc(app.id)}">Edit</button>` : ''}
+    ${c.state === 'running'
+      ? `<button class="btn sm" type="button" data-act="home-appstop" data-id="${esc(c.id)}">Stop</button> <button class="btn sm" type="button" data-act="home-apprestart" data-id="${esc(c.id)}">Restart</button>`
+      : `<button class="btn sm" type="button" data-act="home-appstart" data-id="${esc(c.id)}">Start</button>`}</div>`;
+  return `<article class="tile app-tile">${link}${actions}</article>`;
 }
 
 /* ---------- containers ---------- */
@@ -269,10 +272,16 @@ function showAppEditor(app, initial = {}) {
   const ports = initial.ports ?? (app.ports || []).map((p) => `${p.host}:${p.container}`).join('\n');
   const volumes = initial.volumes ?? (app.volumes || []).map((v) => `${v.host}:${v.container}`).join('\n');
   const env = initial.env ?? Object.entries(app.env || {}).map(([k, v]) => `${k}=${v}`).join('\n');
+  const cpuLimit = initial.cpu_limit ?? app.cpu_limit ?? 0;
+  const memoryLimitMB = initial.memory_limit_mb ?? app.memory_limit_mb ?? 0;
   dlg.innerHTML = `<form id="appEditForm" class="form-card" novalidate>
     <h2>${app.installed ? 'Edit install' : 'Customize install'}: ${esc(app.name)}</h2>
     <p class="sub">App data stays under Files / Data / ${esc(app.id)}. Use {data} paths for volumes so data remains there.</p>
     <label>Container image<input type="text" name="image" value="${esc(image)}" required></label>
+    <div class="resource-limit-fields">
+      <label>CPU limit (cores; blank means no limit)<input type="number" name="cpu_limit" min="0.01" max="1024" step="0.01" value="${cpuLimit ? esc(cpuLimit) : ''}" placeholder="No limit"></label>
+      <label>RAM limit (MiB; blank means no limit)<input type="number" name="memory_limit_mb" min="6" max="1048576" step="1" value="${memoryLimitMB ? esc(memoryLimitMB) : ''}" placeholder="No limit"></label>
+    </div>
     <label>Ports, one host:container mapping per line<textarea name="ports" rows="4" placeholder="8080:80">${esc(ports)}</textarea></label>
     <label>Volumes, one host:container mapping per line<textarea name="volumes" rows="4" placeholder="{data}/config:/config">${esc(volumes)}</textarea></label>
     <label>Environment, one KEY=value per line<textarea name="env" rows="4" placeholder="TZ=UTC">${esc(env)}</textarea></label>
@@ -288,8 +297,14 @@ function showAppEditor(app, initial = {}) {
     const values = Object.fromEntries(new FormData(form).entries());
     let settings;
     try {
+      const cpuLimit = values.cpu_limit === '' ? 0 : Number(values.cpu_limit);
+      const memoryLimitMB = values.memory_limit_mb === '' ? 0 : Number(values.memory_limit_mb);
+      if (!Number.isFinite(cpuLimit) || cpuLimit < 0 || cpuLimit > 1024 || (cpuLimit > 0 && cpuLimit < 0.01)) throw new Error('CPU limit must be 0 (unlimited) or between 0.01 and 1024 cores.');
+      if (!Number.isSafeInteger(memoryLimitMB) || memoryLimitMB < 0 || memoryLimitMB > 1048576 || (memoryLimitMB > 0 && memoryLimitMB < 6)) throw new Error('RAM limit must be 0 (unlimited) or between 6 and 1048576 MiB.');
       settings = {
         image: String(values.image).trim(),
+        cpu_limit: cpuLimit,
+        memory_limit_mb: memoryLimitMB,
         ports: String(values.ports).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
           const parts = line.split(':');
           if (parts.length !== 2 || !parts.every((part) => /^\d+$/.test(part))) throw new Error('Ports must use host:container on each line.');
@@ -313,7 +328,7 @@ function showAppEditor(app, initial = {}) {
     dlg.close();
     const description = app.installed
       ? 'Nook will stop and replace the existing container. Files are preserved, but changed volume mappings can point to different folders.'
-      : 'Nook will pull this image and create a container with the selected ports, volumes, and environment.';
+      : 'Nook will pull this image and create a container with the selected resource limits, ports, volumes, and environment.';
     if (app.installed && !await confirmBox(`Redeploy ${app.name}?`, description, 'Save and redeploy')) {
       return showAppEditor(app, values);
     }
@@ -323,7 +338,7 @@ function showAppEditor(app, initial = {}) {
     } catch (err) {
       if (dlg.open) dlg.close();
       toast(err.message);
-      if (state.view === 'store') {
+      if (state.view === 'store' || state.view === 'home') {
         showAppEditor(app, values);
         $('#appEditError').textContent = err.message;
       }
@@ -358,6 +373,7 @@ async function monitorAppInstall(app, wasInstalled, startInstall) {
       if (dlg.open) dlg.close();
       toast(status.warning || `${app.name} ${wasInstalled ? 'updated' : 'installed'}.`);
       if (state.view === 'store') viewStore();
+      else if (state.view === 'home') go('home');
       return status;
     }
     if (status.status === 'failed') {
@@ -844,12 +860,30 @@ document.addEventListener('click', async (e) => {
       case 'cstart': case 'cstop': case 'crestart': {
         el.disabled = true;
         await api('POST', `/api/containers/${encodeURIComponent(d.id)}/${d.act.slice(1)}`);
-        return viewContainers();
+        return go(state.view);
+      }
+      case 'home-apprestart': {
+        el.disabled = true;
+        await api('POST', `/api/containers/${encodeURIComponent(d.id)}/restart`);
+        toast('App restarted.');
+        return go('home');
+      }
+      case 'home-appstop': {
+        el.disabled = true;
+        await api('POST', `/api/containers/${encodeURIComponent(d.id)}/stop`);
+        toast('App stopped.');
+        return go('home');
+      }
+      case 'home-appstart': {
+        el.disabled = true;
+        await api('POST', `/api/containers/${encodeURIComponent(d.id)}/start`);
+        toast('App started.');
+        return go('home');
       }
       case 'clogs': return showLogs(d.id, d.name);
-      case 'appedit': {
+      case 'appedit': case 'home-appedit': {
         const app = state.apps.find((item) => item.id === d.id);
-        if (!app) { toast('App details are no longer available. Refresh the App Store.'); return; }
+        if (!app) { toast('App details are no longer available. Refresh the page.'); return; }
         return showAppEditor(app);
       }
       case 'cremove':
@@ -928,7 +962,7 @@ document.addEventListener('click', async (e) => {
     if (d.path !== undefined && (el.closest('.crumbs') || el.closest('.file-shortcut'))) { state.path = d.path; viewFiles(); }
   } catch (err) {
     toast(err.message);
-    if (state.view === 'containers') viewContainers(); else if (state.view === 'store') viewStore(); else if (state.view === 'storage') viewStorage(); else if (state.view === 'files') viewFiles();
+    if (state.view === 'home') go('home'); else if (state.view === 'containers') viewContainers(); else if (state.view === 'store') viewStore(); else if (state.view === 'storage') viewStorage(); else if (state.view === 'files') viewFiles();
   }
 });
 

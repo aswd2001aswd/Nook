@@ -43,7 +43,9 @@ func TestAppInstallStoresBindDataUnderFilesData(t *testing.T) {
 		case r.URL.Path == "/v1.41/containers/create":
 			var spec struct {
 				HostConfig struct {
-					Binds []string
+					Binds    []string
+					NanoCpus int64
+					Memory   int64
 				}
 			}
 			if err := json.NewDecoder(r.Body).Decode(&spec); err != nil {
@@ -52,6 +54,10 @@ func TestAppInstallStoresBindDataUnderFilesData(t *testing.T) {
 				return
 			}
 			binds = spec.HostConfig.Binds
+			if spec.HostConfig.NanoCpus != 1_500_000_000 || spec.HostConfig.Memory != 512*1024*1024 {
+				t.Errorf("container resource limits = CPU %d, RAM %d; want 1500000000 NanoCPUs and 536870912 bytes",
+					spec.HostConfig.NanoCpus, spec.HostConfig.Memory)
+			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"Id":"test-container"}`)
 		case r.URL.Path == "/v1.41/containers/test-container/start":
@@ -71,7 +77,8 @@ func TestAppInstallStoresBindDataUnderFilesData(t *testing.T) {
 	apps := newApps(Config{DataDir: dataDir, FilesRoot: filesRoot}, &Docker{client: dockerTestClient(t, server)})
 	app := &App{
 		ID: "jellyfin", Name: "Jellyfin", Image: "jellyfin/jellyfin",
-		Volumes: []VolumeMap{{Host: "{data}/config", Container: "/config"}},
+		Volumes:  []VolumeMap{{Host: "{data}/config", Container: "/config"}},
+		CPULimit: 1.5, MemoryLimitMB: 512,
 	}
 	if err := apps.install(app); err != nil {
 		t.Fatal(err)
@@ -107,6 +114,20 @@ func TestValidateAppSettingsRejectsUnsafeValues(t *testing.T) {
 	app.Image = "repo/image?tag=latest"
 	if err := validateAppSettings(app); err == nil {
 		t.Fatal("image containing query characters was accepted")
+	}
+	app.Image = "jellyfin/jellyfin"
+	app.CPULimit = 1025
+	if err := validateAppSettings(app); err == nil {
+		t.Fatal("CPU limit above the maximum was accepted")
+	}
+	app.CPULimit = 0
+	app.MemoryLimitMB = -1
+	if err := validateAppSettings(app); err == nil {
+		t.Fatal("negative RAM limit was accepted")
+	}
+	app.MemoryLimitMB = 5
+	if err := validateAppSettings(app); err == nil {
+		t.Fatal("RAM limit below Docker's minimum was accepted")
 	}
 }
 
@@ -157,10 +178,12 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	defer server.Close()
 	apps := newApps(Config{DataDir: dataDir, FilesRoot: filesRoot}, &Docker{client: dockerTestClient(t, server)})
 	settings := AppSettings{
-		Image:   "jellyfin/jellyfin:stable",
-		Ports:   []PortMap{{Host: 8097, Container: 8096}},
-		Volumes: []VolumeMap{{Host: "{data}/config", Container: "/config"}},
-		Env:     map[string]string{"TZ": "UTC"},
+		Image:         "jellyfin/jellyfin:stable",
+		Ports:         []PortMap{{Host: 8097, Container: 8096}},
+		Volumes:       []VolumeMap{{Host: "{data}/config", Container: "/config"}},
+		Env:           map[string]string{"TZ": "UTC"},
+		CPULimit:      2,
+		MemoryLimitMB: 1024,
 	}
 	body, err := json.Marshal(settings)
 	if err != nil {
@@ -221,6 +244,10 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	if overrides["jellyfin"].Image != settings.Image {
 		t.Fatalf("saved image = %q, want %q", overrides["jellyfin"].Image, settings.Image)
 	}
+	if overrides["jellyfin"].CPULimit != settings.CPULimit || overrides["jellyfin"].MemoryLimitMB != settings.MemoryLimitMB {
+		t.Fatalf("saved resource limits = CPU %v, RAM %d MiB; want CPU %v, RAM %d MiB",
+			overrides["jellyfin"].CPULimit, overrides["jellyfin"].MemoryLimitMB, settings.CPULimit, settings.MemoryLimitMB)
+	}
 	statusReq := httptest.NewRequest(http.MethodGet, "/api/apps/jellyfin/install-progress", nil)
 	statusReq.SetPathValue("id", "jellyfin")
 	statusRes := httptest.NewRecorder()
@@ -229,5 +256,20 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	if statusRes.Code != http.StatusOK || json.Unmarshal(statusRes.Body.Bytes(), &reported) != nil ||
 		reported.Status != "completed" || reported.Progress != 100 || !strings.Contains(strings.Join(reported.Logs, "\n"), "layer-a: Downloading") {
 		t.Fatalf("install status endpoint = %d %s", statusRes.Code, statusRes.Body.String())
+	}
+}
+
+func TestBuiltinCatalogIncludesLinuxServerApps(t *testing.T) {
+	apps := newApps(Config{}, nil)
+	byID := map[string]App{}
+	for _, app := range apps.catalog() {
+		byID[app.ID] = app
+	}
+	if len(byID) != 252 {
+		t.Fatalf("builtin catalog has %d apps, want 252", len(byID))
+	}
+	jellyfin, ok := byID["jellyfin"]
+	if !ok || jellyfin.Image != "linuxserver/jellyfin:12.4ubu2604-ls63" {
+		t.Fatalf("LinuxServer Jellyfin entry = %#v", jellyfin)
 	}
 }

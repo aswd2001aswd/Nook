@@ -1,0 +1,1 @@
+{"schema":1,"id":"luanti","name":"Luanti (LinuxServer.io)","description":"(formerly Minetest) is an open source voxel game-creation platform with easy modding and game creation","icon":"📦","image":"linuxserver/luanti:5.18.1","ports":[],"volumes":[{"host":"{data}/config-.minetest","container":"/config/.minetest"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC","CLI_ARGS":""}}

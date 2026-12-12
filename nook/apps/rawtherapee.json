@@ -1,0 +1,1 @@
+{"schema":1,"id":"rawtherapee","name":"Rawtherapee (LinuxServer.io)","description":"A free, cross-platform raw image processing program.","icon":"📦","image":"linuxserver/rawtherapee:5.13.20261204","ports":[{"host":3000,"container":3000},{"host":3001,"container":3001}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC"}}

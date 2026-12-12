@@ -315,11 +315,16 @@ tbody tr:hover { background: rgba(71, 120, 239, .035); }
 .card h3 { font-size: 16px; }
 .card p { font-size: 13px; }
 .form-card { padding: 22px; gap: 15px; }
-.form-card input[type=text], .form-card input[type=password], .form-card input[type=file], .form-card textarea, .form-card select,
+.form-card input[type=text], .form-card input[type=password], .form-card input[type=number], .form-card input[type=file], .form-card textarea, .form-card select,
 input[type=text], input[type=password] {
   border-color: var(--line); border-radius: 10px; background: var(--fog);
 }
 .form-card textarea { min-height: 86px; }
+.resource-limit-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.app-tile-link { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 5px; color: inherit; text-decoration: none; }
+.app-tile-link:hover { color: inherit; }
+.app-tile .st { margin-top: auto; }
+.app-tile-actions { display: flex; justify-content: flex-end; gap: 7px; padding-top: 10px; }
 .crumbs { margin-bottom: 16px; }
 .crumbs button { padding: 5px 8px; }
 .tools { gap: 9px; margin-bottom: 16px; }

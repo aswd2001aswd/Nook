@@ -6,8 +6,10 @@ A small personal-cloud dashboard, written from scratch in Go (standard library o
 
 - First-run account setup, signed-cookie sessions, CSRF header check, login rate limiting
 - Live system stats: CPU, memory, storage, network, load, uptime, temperature
+- In-place Nook self-update from the Home page
 - Docker containers: list, start, stop, restart, logs, remove (via the Docker Engine socket)
-- App store: JSON app definitions, customizable installs with live progress and image-pull output, and safe container redeployment with persistent app data
+- App store: JSON app definitions, customizable installs with CPU/RAM limits, live progress and image-pull output, and safe container redeployment with persistent app data; home-page app controls allow editing and restarting
+- LinuxServer.io catalog: 249 app definitions converted from the LinuxServer App Store archive, with Docker images, TCP ports, persistent volumes, and environment defaults
 - Compose import: validate and deploy uploaded or pasted YAML with Docker Compose
 - Storage: mount existing filesystem partitions persistently under `/mnt/nook`
 - Network storage: mount NFS and SMB/CIFS shares persistently in the Files app
@@ -29,15 +31,15 @@ On a Linux host running systemd, install and enable the included service from th
 
     sudo make install
 
-This builds Nook into `/opt/nook`, installs the systemd unit, and enables and starts `nook.service` for future boots. Check its status with `systemctl status nook` and view logs with `journalctl -u nook`.
+On Debian and Ubuntu, this updates and upgrades system packages, installs Nook's required packages, and installs Docker Engine with the Compose plugin if a compatible Docker installation is not already present. It then builds Nook into `/opt/nook`, installs the systemd unit, and enables and starts `nook.service` for future boots. System upgrades can update unrelated software and may require a reboot. If an incompatible Docker package is already installed, the installer stops without removing or replacing it. Check service status with `systemctl status nook` and view logs with `journalctl -u nook`.
 
 ## Host requirements
 
-Nook must run as root to manage persistent mounts and the host Samba configuration. Install Docker with the Compose plugin, `lsblk`, systemd, and Samba (`smbd`, `smbpasswd`, `testparm`) on the host. Install the NFS client and CIFS mount tools (`nfs-common`/`nfs-utils` and `cifs-utils`) to mount network shares. Nook does not install host packages.
+Nook must run as root to manage persistent mounts and the host Samba configuration. The automatic installer supports Debian and Ubuntu with apt; on other distributions, install Go 1.22+, Docker Engine with the Compose plugin, `lsblk`, systemd, Samba (`smbd`, `smbpasswd`, `testparm`), the NFS client, and CIFS mount tools manually. The Samba service is installed but not enabled automatically.
 
 On startup, Nook creates `Documents`, `Data`, and `Media` inside its configured Files root. The included `nook.service` sets that root to `/home`, so those folders appear directly in the Files page. This also lets authenticated Nook users read and write all content under `/home`, including other users' home directories. Set `-files` to a dedicated directory or `/home/<user>` instead if that access is not intended.
 
-New app-store installs put bind-mounted app data under `Data/<app-id>` in the Files root. App Store edits persist per-app image, port, volume, and environment settings; redeploying stops and replaces the container while preserving files. Existing containers keep their current bind mounts and data; removing and reinstalling a container uses the new location but does not migrate old data. Docker images remain in Docker's own storage.
+New app-store installs put bind-mounted app data under `Data/<app-id>` in the Files root. App Store edits persist per-app image, port, volume, environment, CPU (cores), and RAM (MiB) settings; blank resource limits mean unlimited. Redeploying stops and replaces the container while preserving files. Installed apps can also be edited or restarted from their Home page tiles. Existing containers keep their current bind mounts and data; removing and reinstalling a container uses the new location but does not migrate old data. Docker images remain in Docker's own storage.
 
 The Storage page can mount existing filesystems under `/mnt/nook` and format unmounted partitions as ext4 after an explicit typed confirmation. Formatting permanently erases the selected partition. Nook blocks formatting the root/system disk and any mounted or Nook-managed partition; it never formats disks automatically. Mounts are enabled with systemd mount units; unmounting disables the unit.
 
@@ -58,12 +60,15 @@ Drop a JSON file into a folder and start Nook with `-apps /path/to/folder`:
       "description": "What it does, in one sentence.",
       "icon": "🧩",
       "image": "vendor/image:tag",
+      "cpu_limit": 1.5,
+      "memory_limit_mb": 1024,
       "ports": [{ "host": 8090, "container": 80 }],
       "volumes": [{ "host": "{data}/config", "container": "/config" }],
       "env": { "KEY": "value" }
     }
 
 `{data}` expands to `Data/<app-id>` under Nook's configured Files root.
+`cpu_limit` is an optional number of CPU cores and `memory_limit_mb` is an optional RAM limit in MiB; omit either or set it to `0` for no limit.
 
 ## Security notes
 

@@ -1,0 +1,1 @@
+{"schema":1,"id":"dillinger","name":"Dillinger","description":"A cloud-enabled, mobile-ready, offline-storage, AngularJS powered HTML5 Markdown editor.","icon":"📦","image":"linuxserver/dillinger:3.39.1","ports":[{"host":8080,"container":8080}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC"}}

@@ -1,0 +1,1 @@
+{"schema":1,"id":"overseerr","name":"Overseerr","description":"A request management and media discovery tool built to work with your existing Plex ecosystem.","icon":"📦","image":"linuxserver/overseerr:1.33.2","ports":[{"host":5055,"container":5055}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC"}}

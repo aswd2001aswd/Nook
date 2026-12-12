@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "octoprint",
+  "name": "OctoPrint",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://github.com/walkxcode/dashboard-icons/blob/main/png/octoprint.png?raw=true",
+  "web_ui": "http://{host}:1080/",
+  "image": "octoprint/octoprint:1.9.3",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 1080,
+      "container": 80,
+      "protocol": "tcp"
+    }
+  ],
+  "volumes": [
+    {
+      "host": "{data}/octoprint",
+      "container": "/octoprint"
+    }
+  ],
+  "env": {},
+  "restart_policy": "unless-stopped"
+}

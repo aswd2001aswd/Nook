@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "dashy",
+  "name": "Dashy",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/dashy.png",
+  "web_ui": "http://{host}:4000/",
+  "image": "lissy93/dashy:2.1.1",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 4000,
+      "container": 80,
+      "protocol": "tcp"
+    }
+  ],
+  "volumes": [
+    {
+      "host": "{data}/public",
+      "container": "/app/public"
+    }
+  ],
+  "env": {
+    "NODE_ENV": "production"
+  },
+  "restart_policy": "unless-stopped"
+}

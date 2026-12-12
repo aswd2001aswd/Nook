@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "gluetun",
+  "name": "Gluetun",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://github.com/walkxcode/dashboard-icons/blob/main/png/gluetun.png?raw=true",
+  "image": "qmcgaw/gluetun:v3.37.0",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 8888,
+      "container": 8888,
+      "protocol": "tcp"
+    },
+    {
+      "host": 8388,
+      "container": 8388,
+      "protocol": "tcp"
+    },
+    {
+      "host": 8388,
+      "container": 8388,
+      "protocol": "udp"
+    }
+  ],
+  "volumes": [
+    {
+      "host": "{data}/data",
+      "container": "/gluetun"
+    }
+  ],
+  "env": {
+    "OPENVPN_PASSWORD": "",
+    "OPENVPN_USER": "",
+    "TZ": "Etc/UTC",
+    "UPDATER_PERIOD": "",
+    "VPN_SERVICE_PROVIDER": "custom",
+    "VPN_TYPE": "openvpn"
+  },
+  "devices": [
+    {
+      "host": "/dev/net/tun",
+      "container": "/dev/net/tun",
+      "permissions": "rwm"
+    }
+  ],
+  "restart_policy": "unless-stopped",
+  "cap_add": [
+    "NET_ADMIN"
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "mailpit",
+  "name": "Mailpit",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://raw.githubusercontent.com/axllent/mailpit/831157a52e77415cf074331bb1a54f1cf7e3bfc6/server/ui/favicon.svg",
+  "web_ui": "http://{host}:8025/",
+  "image": "axllent/mailpit:v1.12",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 8025,
+      "container": 8025,
+      "protocol": "tcp"
+    },
+    {
+      "host": 1025,
+      "container": 1025,
+      "protocol": "tcp"
+    }
+  ],
+  "volumes": [
+    {
+      "host": "{data}/data",
+      "container": "/data"
+    }
+  ],
+  "env": {
+    "TZ": "UTC"
+  },
+  "restart_policy": "unless-stopped"
+}

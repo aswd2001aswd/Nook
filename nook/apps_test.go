@@ -438,13 +438,43 @@ func TestBuiltinCatalogIncludesLinuxServerApps(t *testing.T) {
 	for _, app := range apps.catalog() {
 		byID[app.ID] = app
 	}
-	if len(byID) != 252 {
-		t.Fatalf("builtin catalog has %d apps, want 252", len(byID))
+	if len(byID) != 274 {
+		t.Fatalf("builtin catalog has %d apps, want 274", len(byID))
 	}
 	jellyfin, ok := byID["jellyfin"]
 	if !ok || jellyfin.Image != "linuxserver/jellyfin:latest" ||
 		jellyfin.IconURL != "https://cdn.jsdelivr.net/gh/IceWhaleTech/CasaOS-AppStore@main/Apps/Jellyfin/icon.png" ||
 		jellyfin.CPUShares != 1024 || jellyfin.RestartPolicy != "always" {
 		t.Fatalf("LinuxServer Jellyfin entry = %#v", jellyfin)
+	}
+	for _, id := range []string{
+		"2fauth", "actual-server", "adguard-home", "appsmith", "baserow", "codex-docs",
+		"dashy", "focalboard", "gluetun", "it-tools", "jellyseerr", "mailpit", "mind",
+		"mumble-server", "myspeed", "ntfysh", "octoprint", "pihole-unbound", "pihole",
+		"pingvin-share", "playitgg", "tp-link-omada-controller",
+	} {
+		app, ok := byID[id]
+		if !ok {
+			t.Errorf("BigBear app %q is missing", id)
+			continue
+		}
+		if err := validateAppSettings(app); err != nil {
+			t.Errorf("BigBear app %q is invalid: %v", id, err)
+		}
+		switch id {
+		case "gluetun", "mumble-server":
+			if app.WebUI != "" {
+				t.Errorf("BigBear app %q has a non-HTTP service port exposed as Web UI: %q", id, app.WebUI)
+			}
+		case "tp-link-omada-controller":
+			if app.WebUI != "http://{host}:8088/" {
+				t.Errorf("BigBear app %q Web UI = %q, want host-network port 8088", id, app.WebUI)
+			}
+		}
+	}
+	for _, id := range []string{"pihole", "pihole-unbound"} {
+		if _, ok := byID[id].Env["WEBPASSWORD"]; ok {
+			t.Errorf("Pi-hole catalog entry %q must not ship a fixed web password", id)
+		}
 	}
 }

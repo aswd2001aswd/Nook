@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "pihole-unbound",
+  "name": "Pi-hole and Unbound",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://github.com/walkxcode/dashboard-icons/blob/main/png/pi-hole-unbound.png?raw=true",
+  "web_ui": "http://{host}:8080/",
+  "image": "bigbeartechworld/big-bear-pihole-unbound:2023.11.0",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 53,
+      "container": 53,
+      "protocol": "tcp"
+    },
+    {
+      "host": 53,
+      "container": 53,
+      "protocol": "udp"
+    },
+    {
+      "host": 67,
+      "container": 67,
+      "protocol": "udp"
+    },
+    {
+      "host": 8080,
+      "container": 80,
+      "protocol": "tcp"
+    },
+    {
+      "host": 10443,
+      "container": 443,
+      "protocol": "tcp"
+    }
+  ],
+  "volumes": [
+    {
+      "host": "{data}/etc",
+      "container": "/etc/pihole/"
+    },
+    {
+      "host": "{data}/dnsmasq.d",
+      "container": "/etc/dnsmasq.d/"
+    }
+  ],
+  "env": {
+    "DNS1": "127.0.0.1#5353",
+    "DNS2": "no",
+    "TZ": "America/Chicago"
+  },
+  "restart_policy": "unless-stopped"
+}

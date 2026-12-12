@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "actual-server",
+  "name": "Actual Budget",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons@master/png/actual.png",
+  "web_ui": "http://{host}:5006/",
+  "image": "actualbudget/actual-server:23.12.1",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 5006,
+      "container": 5006,
+      "protocol": "tcp"
+    }
+  ],
+  "volumes": [
+    {
+      "host": "{data}",
+      "container": "/data"
+    }
+  ],
+  "env": {},
+  "restart_policy": "unless-stopped"
+}

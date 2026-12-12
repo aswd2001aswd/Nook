@@ -10,6 +10,7 @@ A small personal-cloud dashboard, written from scratch in Go (standard library o
 - Docker containers: list, start, stop, restart, logs, remove (via the Docker Engine socket)
 - App store: JSON app definitions, customizable installs with CPU/RAM limits, live progress and image-pull output, and safe container redeployment with persistent app data; home-page app controls allow editing and restarting
 - LinuxServer.io catalog: 249 app definitions converted from the LinuxServer App Store archive, with Docker images, TCP ports, persistent volumes, and environment defaults
+- BigBear CasaOS catalog: 22 compatible single-container app definitions adapted from a 2023 snapshot of the [BigBear CasaOS App Store mirror](https://github.com/toricorn/big-bear-casaos). The requested upstream archive was unavailable at import time. Duplicate apps, multi-container stacks, fixed-credential entries, unsupported host mounts, and settings Nook cannot represent are omitted; see [the retained MIT license](apps/BIGBEAR-LICENSE).
 - Compose import: validate and deploy uploaded or pasted YAML with Docker Compose
 - Storage: mount existing filesystem partitions persistently under `/mnt/nook`
 - Network storage: mount NFS and SMB/CIFS shares persistently in the Files app

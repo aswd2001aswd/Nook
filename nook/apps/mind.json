@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "mind",
+  "name": "MIND",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://i.imgur.com/UgjalkK.png",
+  "web_ui": "http://{host}:8080/",
+  "image": "mrcas/mind:v1.3.3",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 8080,
+      "container": 8080,
+      "protocol": "tcp"
+    }
+  ],
+  "volumes": [
+    {
+      "host": "{data}/db",
+      "container": "/app/db"
+    }
+  ],
+  "env": {
+    "TZ": "UTC"
+  },
+  "restart_policy": "unless-stopped"
+}

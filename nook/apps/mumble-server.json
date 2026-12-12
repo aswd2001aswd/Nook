@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "mumble-server",
+  "name": "Mumble Server",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/mumble.png",
+  "image": "mumblevoip/mumble-server:v1.4.230-6",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 64738,
+      "container": 64738,
+      "protocol": "tcp"
+    },
+    {
+      "host": 64738,
+      "container": 64738,
+      "protocol": "udp"
+    }
+  ],
+  "volumes": [],
+  "env": {},
+  "restart_policy": "on-failure",
+  "hostname": "mumble-server"
+}

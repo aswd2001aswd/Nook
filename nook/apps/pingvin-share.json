@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "pingvin-share",
+  "name": "Pingvin Share",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/pingvin.png",
+  "web_ui": "http://{host}:3000/",
+  "image": "stonith404/pingvin-share:v0.21.3",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 3000,
+      "container": 3000,
+      "protocol": "tcp"
+    }
+  ],
+  "volumes": [
+    {
+      "host": "{data}/data",
+      "container": "/opt/app/backend/data"
+    },
+    {
+      "host": "{data}/images",
+      "container": "/opt/app/frontend/public/img"
+    }
+  ],
+  "env": {},
+  "restart_policy": "unless-stopped"
+}

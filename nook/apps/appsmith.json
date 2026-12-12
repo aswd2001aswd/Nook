@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "appsmith",
+  "name": "Appsmith",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://github.com/appsmithorg/appsmith/blob/release/static/logo.png?raw=true",
+  "web_ui": "http://{host}:1080/",
+  "image": "appsmith/appsmith-ee:v1.9.57",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 1080,
+      "container": 80,
+      "protocol": "tcp"
+    },
+    {
+      "host": 10443,
+      "container": 443,
+      "protocol": "tcp"
+    }
+  ],
+  "volumes": [
+    {
+      "host": "{data}/stacks",
+      "container": "/appsmith-stacks"
+    }
+  ],
+  "env": {},
+  "restart_policy": "unless-stopped"
+}

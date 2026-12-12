@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "playitgg",
+  "name": "playit.gg",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://media.forgecdn.net/avatars/848/399/638248438568793075.png",
+  "image": "dysta/playitgg:1.1.0",
+  "network": "bridge",
+  "ports": [],
+  "volumes": [
+    {
+      "host": "{data}/secrets",
+      "container": "/secrets"
+    }
+  ],
+  "env": {},
+  "restart_policy": "unless-stopped"
+}

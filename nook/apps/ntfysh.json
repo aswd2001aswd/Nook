@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "ntfysh",
+  "name": "Ntfy.sh",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/ntfy.png",
+  "web_ui": "http://{host}:7200/",
+  "image": "binwiederhier/ntfy:v2.8.0",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 7200,
+      "container": 80,
+      "protocol": "tcp"
+    }
+  ],
+  "volumes": [
+    {
+      "host": "{data}/cache",
+      "container": "/var/cache/ntfy"
+    },
+    {
+      "host": "{data}/config",
+      "container": "/etc/ntfy"
+    }
+  ],
+  "env": {
+    "TZ": "UTC"
+  },
+  "command": [
+    "serve"
+  ],
+  "restart_policy": "unless-stopped"
+}

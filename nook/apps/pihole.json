@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "pihole",
+  "name": "Pi-hole",
+  "description": "",
+  "icon": "📦",
+  "icon_url": "https://github.com/walkxcode/dashboard-icons/blob/main/png/pi-hole.png?raw=true",
+  "web_ui": "http://{host}:8080/",
+  "image": "pihole/pihole:2023.11.0",
+  "network": "bridge",
+  "ports": [
+    {
+      "host": 53,
+      "container": 53,
+      "protocol": "tcp"
+    },
+    {
+      "host": 53,
+      "container": 53,
+      "protocol": "udp"
+    },
+    {
+      "host": 67,
+      "container": 67,
+      "protocol": "udp"
+    },
+    {
+      "host": 8080,
+      "container": 80,
+      "protocol": "tcp"
+    },
+    {
+      "host": 10443,
+      "container": 443,
+      "protocol": "tcp"
+    }
+  ],
+  "volumes": [
+    {
+      "host": "{data}/etc",
+      "container": "/etc/pihole/"
+    },
+    {
+      "host": "{data}/dnsmasq.d",
+      "container": "/etc/dnsmasq.d/"
+    }
+  ],
+  "env": {
+    "TZ": "UTC"
+  },
+  "restart_policy": "unless-stopped"
+}

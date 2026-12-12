@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // App is a store entry. The format is versioned so it can grow without breaking old files.
@@ -24,31 +24,57 @@ type App struct {
 	Name          string            `json:"name"`
 	Description   string            `json:"description"`
 	Icon          string            `json:"icon"`
+	IconURL       string            `json:"icon_url,omitempty"`
+	WebUI         string            `json:"web_ui,omitempty"`
 	Image         string            `json:"image"`
+	Network       string            `json:"network,omitempty"`
 	Ports         []PortMap         `json:"ports"`
 	Volumes       []VolumeMap       `json:"volumes"`
 	Env           map[string]string `json:"env"`
-	CPULimit      float64           `json:"cpu_limit"`
+	Devices       []DeviceMap       `json:"devices,omitempty"`
+	Command       []string          `json:"command,omitempty"`
+	Privileged    bool              `json:"privileged,omitempty"`
+	CPUShares     int64             `json:"cpu_shares,omitempty"`
 	MemoryLimitMB int64             `json:"memory_limit_mb"`
+	RestartPolicy string            `json:"restart_policy,omitempty"`
+	Capabilities  []string          `json:"cap_add,omitempty"`
+	Hostname      string            `json:"hostname,omitempty"`
 }
 
 type PortMap struct {
-	Host      int `json:"host"`
-	Container int `json:"container"`
+	Host      int    `json:"host"`
+	Container int    `json:"container"`
+	Protocol  string `json:"protocol,omitempty"`
 }
 
 type VolumeMap struct {
-	Host      string `json:"host"` // "{data}" expands to this app's data folder
+	Host      string `json:"host"` // "{data}" or CasaOS-style "/DATA" paths are resolved inside Files
 	Container string `json:"container"`
 }
 
+type DeviceMap struct {
+	Host        string `json:"host"`
+	Container   string `json:"container"`
+	Permissions string `json:"permissions,omitempty"`
+}
+
 type AppSettings struct {
+	Name          *string           `json:"name,omitempty"`
+	IconURL       *string           `json:"icon_url,omitempty"`
+	WebUI         *string           `json:"web_ui,omitempty"`
 	Image         string            `json:"image"`
+	Network       *string           `json:"network,omitempty"`
 	Ports         []PortMap         `json:"ports"`
 	Volumes       []VolumeMap       `json:"volumes"`
 	Env           map[string]string `json:"env"`
-	CPULimit      float64           `json:"cpu_limit"`
+	Devices       []DeviceMap       `json:"devices"`
+	Command       []string          `json:"command"`
+	Privileged    *bool             `json:"privileged,omitempty"`
+	CPUShares     *int64            `json:"cpu_shares,omitempty"`
 	MemoryLimitMB int64             `json:"memory_limit_mb"`
+	RestartPolicy *string           `json:"restart_policy,omitempty"`
+	Capabilities  []string          `json:"cap_add"`
+	Hostname      *string           `json:"hostname,omitempty"`
 }
 
 type Apps struct {
@@ -151,9 +177,21 @@ func (j *appInstallJob) isRunning() bool {
 }
 
 var (
-	appImageRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,254}$`)
-	envKeyRe   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	appImageRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,254}$`)
+	envKeyRe      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	dockerNameRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
+	capabilityRe  = regexp.MustCompile(`^(CAP_)?[A-Z0-9_]{1,63}$`)
+	networkModeRe = regexp.MustCompile(`^container:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 )
+
+func appDataFolderName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || name == "." || name == ".." || len(name) > 255 ||
+		strings.ContainsAny(name, "/\\:\x00") || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return "", errors.New("App name cannot be used as a safe data folder name.")
+	}
+	return name, nil
+}
 
 func (a *Apps) catalog() []App {
 	byID := map[string]App{}
@@ -254,9 +292,13 @@ func (a *Apps) writeOverrides(overrides map[string]AppSettings) error {
 
 func appSettings(app App) AppSettings {
 	settings := AppSettings{
-		Image: app.Image, Ports: append([]PortMap(nil), app.Ports...),
+		Name: stringPointer(app.Name), IconURL: stringPointer(app.IconURL), WebUI: stringPointer(app.WebUI),
+		Image: app.Image, Network: stringPointer(app.Network), Ports: append([]PortMap(nil), app.Ports...),
 		Volumes: append([]VolumeMap(nil), app.Volumes...), Env: map[string]string{},
-		CPULimit: app.CPULimit, MemoryLimitMB: app.MemoryLimitMB,
+		Devices: append([]DeviceMap{}, app.Devices...), Command: append([]string{}, app.Command...),
+		Privileged: boolPointer(app.Privileged), CPUShares: int64Pointer(app.CPUShares),
+		MemoryLimitMB: app.MemoryLimitMB, RestartPolicy: stringPointer(app.RestartPolicy),
+		Capabilities: append([]string{}, app.Capabilities...), Hostname: stringPointer(app.Hostname),
 	}
 	for k, v := range app.Env {
 		settings.Env[k] = v
@@ -264,12 +306,50 @@ func appSettings(app App) AppSettings {
 	return settings
 }
 
+func stringPointer(value string) *string { return &value }
+
+func boolPointer(value bool) *bool { return &value }
+
+func int64Pointer(value int64) *int64 { return &value }
+
 func applyAppSettings(app *App, settings AppSettings) {
+	if settings.Name != nil {
+		app.Name = *settings.Name
+	}
+	if settings.IconURL != nil {
+		app.IconURL = *settings.IconURL
+	}
+	if settings.WebUI != nil {
+		app.WebUI = *settings.WebUI
+	}
 	app.Image = settings.Image
+	if settings.Network != nil {
+		app.Network = *settings.Network
+	}
 	app.Ports = append([]PortMap(nil), settings.Ports...)
 	app.Volumes = append([]VolumeMap(nil), settings.Volumes...)
-	app.CPULimit = settings.CPULimit
+	if settings.Devices != nil {
+		app.Devices = append([]DeviceMap(nil), settings.Devices...)
+	}
+	if settings.Command != nil {
+		app.Command = append([]string(nil), settings.Command...)
+	}
+	if settings.Privileged != nil {
+		app.Privileged = *settings.Privileged
+	}
+	if settings.CPUShares != nil {
+		app.CPUShares = *settings.CPUShares
+	}
 	app.MemoryLimitMB = settings.MemoryLimitMB
+	if settings.RestartPolicy != nil {
+		app.RestartPolicy = *settings.RestartPolicy
+	}
+	if settings.Capabilities != nil {
+		app.Capabilities = append([]string(nil), settings.Capabilities...)
+	}
+	if settings.Hostname != nil {
+		app.Hostname = *settings.Hostname
+	}
 	app.Env = map[string]string{}
 	for k, v := range settings.Env {
 		app.Env[k] = v
@@ -382,6 +462,42 @@ func (a *Apps) runInstallJob(id string, candidate *App, settings AppSettings, jo
 	}
 
 	oldOverrides, oldExists := overrides[id]
+	if old != nil && old.AppDataFolder == "" {
+		currentApp := *candidate
+		for _, app := range a.catalog() {
+			if app.ID == id {
+				currentApp = app
+				break
+			}
+		}
+		if oldExists {
+			applyAppSettings(&currentApp, oldOverrides)
+		}
+		old.AppDataFolder, err = appDataFolderName(currentApp.Name)
+		if err != nil {
+			job.fail(err)
+			return
+		}
+	}
+	if old != nil && old.AppDataFolder != "" {
+		newFolder, folderErr := appDataFolderName(candidate.Name)
+		if folderErr != nil {
+			job.fail(folderErr)
+			return
+		}
+		if old.AppDataFolder != newFolder {
+			oldRoot := "/DATA/AppData/" + old.AppDataFolder
+			newRoot := "/DATA/AppData/" + newFolder
+			for i := range settings.Volumes {
+				if settings.Volumes[i].Host == oldRoot {
+					settings.Volumes[i].Host = newRoot
+				} else if strings.HasPrefix(settings.Volumes[i].Host, oldRoot+"/") {
+					settings.Volumes[i].Host = newRoot + strings.TrimPrefix(settings.Volumes[i].Host, oldRoot)
+				}
+			}
+			candidate.Volumes = append([]VolumeMap(nil), settings.Volumes...)
+		}
+	}
 	overrides[id] = settings
 	if err := a.writeOverrides(overrides); err != nil {
 		job.fail(fmt.Errorf("Could not save app settings: %w", err))
@@ -413,52 +529,140 @@ func (a *Apps) runInstallJob(id string, candidate *App, settings AppSettings, jo
 	job.complete(warning)
 }
 
+func appVolumePathParts(host string) (string, string, error) {
+	if strings.ContainsAny(host, "\\:\x00") {
+		return "", "", errors.New("Host volume path contains invalid characters.")
+	}
+	switch {
+	case host == "{data}":
+		return "app", "", nil
+	case strings.HasPrefix(host, "{data}/"):
+		return "app", strings.TrimPrefix(host, "{data}/"), nil
+	case strings.HasPrefix(host, "/DATA/AppData/"):
+		return "data", strings.TrimPrefix(host, "/DATA/AppData/"), nil
+	case strings.HasPrefix(host, "/DATA/"):
+		return "files", strings.TrimPrefix(host, "/DATA/"), nil
+	default:
+		return "", "", errors.New("Host volume paths must use {data} or a /DATA path.")
+	}
+}
+
+func validateAppURL(value string) error {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	value = strings.ReplaceAll(strings.TrimSpace(value), "{host}", "localhost")
+	parsed, err := url.Parse(value)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil {
+		return errors.New("Icon URL and Web UI must be valid HTTP or HTTPS URLs.")
+	}
+	return nil
+}
+
 func validateAppSettings(app App) error {
 	if !appImageRe.MatchString(app.Image) {
 		return errors.New("Enter a valid container image reference.")
 	}
-	if math.IsNaN(app.CPULimit) || math.IsInf(app.CPULimit, 0) || app.CPULimit < 0 || app.CPULimit > 1024 ||
-		(app.CPULimit > 0 && app.CPULimit < 0.01) {
-		return errors.New("CPU limit must be 0 (unlimited) or between 0.01 and 1024 cores.")
+	dataFolderName, err := appDataFolderName(app.Name)
+	if err != nil {
+		return err
+	}
+	if err := validateAppURL(app.IconURL); err != nil {
+		return err
+	}
+	if err := validateAppURL(app.WebUI); err != nil {
+		return err
+	}
+	if app.Network != "" && !dockerNameRe.MatchString(app.Network) && !networkModeRe.MatchString(app.Network) {
+		return errors.New("Enter a valid Docker network name or mode.")
+	}
+	if (app.Network == "host" || app.Network == "none" || strings.HasPrefix(app.Network, "container:")) && len(app.Ports) > 0 {
+		return errors.New("Port publishing cannot be used with the host, none, or container network mode.")
+	}
+	if app.CPUShares != 0 && (app.CPUShares < 2 || app.CPUShares > 262144) {
+		return errors.New("CPU shares must be 0 (default) or between 2 and 262144.")
 	}
 	if app.MemoryLimitMB < 0 || app.MemoryLimitMB > 1<<20 || (app.MemoryLimitMB > 0 && app.MemoryLimitMB < 6) {
 		return errors.New("RAM limit must be 0 (unlimited) or between 6 and 1048576 MiB.")
 	}
-	if len(app.Ports) > 64 || len(app.Volumes) > 64 || len(app.Env) > 128 {
-		return errors.New("App settings exceed the allowed number of ports, volumes, or environment variables.")
+	if app.RestartPolicy != "" && app.RestartPolicy != "no" && app.RestartPolicy != "always" &&
+		app.RestartPolicy != "unless-stopped" && app.RestartPolicy != "on-failure" {
+		return errors.New("Choose a supported Docker restart policy.")
 	}
-	hosts, containers := map[int]bool{}, map[int]bool{}
+	if app.Hostname != "" && !dockerNameRe.MatchString(app.Hostname) {
+		return errors.New("Enter a valid container hostname.")
+	}
+	if len(app.Ports) > 64 || len(app.Volumes) > 64 || len(app.Env) > 128 ||
+		len(app.Devices) > 32 || len(app.Command) > 128 || len(app.Capabilities) > 64 {
+		return errors.New("App settings exceed the allowed number of ports, volumes, environment variables, devices, commands, or capabilities.")
+	}
+	hosts, containers := map[string]bool{}, map[string]bool{}
 	for _, port := range app.Ports {
+		protocol := strings.ToLower(port.Protocol)
+		if protocol == "" {
+			protocol = "tcp"
+		}
+		if protocol != "tcp" && protocol != "udp" {
+			return errors.New("Port protocol must be TCP or UDP.")
+		}
 		if port.Host < 0 || port.Host > 65535 || port.Container < 1 || port.Container > 65535 {
 			return errors.New("Port numbers must be between 1 and 65535; host port 0 selects a random port.")
 		}
-		if port.Host != 0 && hosts[port.Host] || containers[port.Container] {
-			return errors.New("Host and container port mappings must be unique.")
+		hostKey := fmt.Sprintf("%s:%d", protocol, port.Host)
+		containerKey := fmt.Sprintf("%s:%d", protocol, port.Container)
+		if port.Host != 0 && hosts[hostKey] || containers[containerKey] {
+			return errors.New("Host and container port mappings must be unique for each protocol.")
 		}
-		hosts[port.Host], containers[port.Container] = true, true
+		hosts[hostKey], containers[containerKey] = true, true
 	}
 	volumeTargets := map[string]bool{}
 	for _, volume := range app.Volumes {
-		if volume.Host != "{data}" && !strings.HasPrefix(volume.Host, "{data}/") {
-			return errors.New("Host volume paths must use {data} so app files remain in Files / Data.")
+		scope, remainder, err := appVolumePathParts(volume.Host)
+		if err != nil {
+			return err
 		}
-		remainder := strings.TrimLeft(strings.TrimPrefix(volume.Host, "{data}"), "/")
-		if strings.Contains(remainder, "{data}") {
-			return errors.New("Host volume paths may use {data} only once.")
+		base := filepath.Join("Data", dataFolderName)
+		if scope == "data" {
+			base = "Data"
+		} else if scope == "files" {
+			base = "."
 		}
-		base := filepath.Join("Data", app.ID)
-		hostPath := filepath.Clean(filepath.Join(base, remainder))
-		if hostPath != base && !strings.HasPrefix(hostPath, base+string(filepath.Separator)) {
-			return errors.New("Host volume paths cannot escape the app's Data folder.")
+		candidate := filepath.Clean(filepath.Join(base, filepath.FromSlash(remainder)))
+		relative, err := filepath.Rel(base, candidate)
+		if err != nil || relative == "." && scope != "app" ||
+			relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+			return errors.New("Host volume paths cannot escape their Files data directory.")
 		}
 		target := filepath.Clean(volume.Container)
-		if !filepath.IsAbs(volume.Container) || strings.ContainsAny(volume.Container, ":\x00") || target == "/" {
+		if !filepath.IsAbs(volume.Container) || strings.ContainsAny(volume.Container, ":\\\x00") || target == "/" {
 			return errors.New("Container volume paths must be absolute paths other than /.")
 		}
 		if volumeTargets[target] {
 			return errors.New("Container volume targets must be unique.")
 		}
 		volumeTargets[target] = true
+	}
+	deviceHosts, deviceTargets := map[string]bool{}, map[string]bool{}
+	for _, device := range app.Devices {
+		if !filepath.IsAbs(device.Host) || !filepath.IsAbs(device.Container) ||
+			strings.ContainsAny(device.Host+device.Container, "\x00") ||
+			device.Permissions != "" && (len(device.Permissions) > 3 || strings.Trim(device.Permissions, "rwm") != "") {
+			return errors.New("Devices need absolute host and container paths with valid r, w, or m permissions.")
+		}
+		if deviceHosts[device.Host] || deviceTargets[device.Container] {
+			return errors.New("Device host paths and container paths must be unique.")
+		}
+		deviceHosts[device.Host], deviceTargets[device.Container] = true, true
+	}
+	for _, command := range app.Command {
+		if len(command) > 4096 || strings.ContainsRune(command, '\x00') {
+			return errors.New("Container command arguments must be 4096 characters or fewer.")
+		}
+	}
+	for _, capability := range app.Capabilities {
+		if !capabilityRe.MatchString(capability) {
+			return errors.New("Container capabilities must use valid capability names such as NET_ADMIN.")
+		}
 	}
 	for key, value := range app.Env {
 		if !envKeyRe.MatchString(key) || len(key) > 128 || len(value) > 4096 || strings.ContainsAny(value, "\r\n\x00") {
@@ -617,25 +821,37 @@ func (a *Apps) pullImage(image string, job *appInstallJob) error {
 }
 
 func (a *Apps) createContainer(app *App, name string) (string, error) {
-	dataDir := filepath.Join(a.cfg.FilesRoot, "Data", app.ID)
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+	dataFolderName, err := appDataFolderName(app.Name)
+	if err != nil {
+		return "", err
+	}
+	dataDir := filepath.Join(a.cfg.FilesRoot, "Data", dataFolderName)
+	dataRoot := filepath.Dir(dataDir)
+	if _, err := ensureRealDirectory(dataRoot, 0o755); err != nil {
+		return "", fmt.Errorf("Could not access app data folder %s: %w", dataRoot, err)
+	}
+	if _, err := ensureRealDirectory(dataDir, 0o755); err != nil {
 		return "", fmt.Errorf("Could not create app data folder %s: %w", dataDir, err)
 	}
 	exposed := map[string]struct{}{}
 	bindings := map[string][]map[string]string{}
 	for _, p := range app.Ports {
-		key := fmt.Sprintf("%d/tcp", p.Container)
+		protocol := strings.ToLower(p.Protocol)
+		if protocol == "" {
+			protocol = "tcp"
+		}
+		key := fmt.Sprintf("%d/%s", p.Container, protocol)
 		exposed[key] = struct{}{}
 		bindings[key] = []map[string]string{{"HostPort": fmt.Sprint(p.Host)}}
 	}
 	binds := []string{}
 	for _, v := range app.Volumes {
-		host := strings.ReplaceAll(v.Host, "{data}", dataDir)
-		if !filepath.IsAbs(host) || strings.ContainsAny(v.Container, ":\x00") {
-			return "", fmt.Errorf("App %s has an invalid volume definition.", app.Name)
+		host, err := a.resolveVolumeHost(v.Host, dataDir)
+		if err != nil {
+			return "", fmt.Errorf("App %s has an invalid volume definition: %w", app.Name, err)
 		}
-		if err := os.MkdirAll(host, 0o755); err != nil {
-			return "", fmt.Errorf("Could not create app data folder %s: %w", host, err)
+		if err := ensureAppMountDirectory(a.cfg.FilesRoot, host); err != nil {
+			return "", fmt.Errorf("Could not create a safe mount folder %s: %w", host, err)
 		}
 		binds = append(binds, host+":"+v.Container)
 	}
@@ -649,23 +865,50 @@ func (a *Apps) createContainer(app *App, name string) (string, error) {
 		v := app.Env[k]
 		env = append(env, k+"="+v)
 	}
+	restartPolicy := app.RestartPolicy
+	if restartPolicy == "" {
+		restartPolicy = "unless-stopped"
+	}
+	networkMode := app.Network
+	if networkMode == "" {
+		networkMode = "bridge"
+	}
 	hostConfig := map[string]any{
 		"PortBindings":  bindings,
 		"Binds":         binds,
-		"RestartPolicy": map[string]string{"Name": "unless-stopped"},
+		"RestartPolicy": map[string]string{"Name": restartPolicy},
+		"NetworkMode":   networkMode,
+		"Privileged":    app.Privileged,
+		"Devices":       []map[string]string{},
+		"CapAdd":        app.Capabilities,
 	}
-	if app.CPULimit > 0 {
-		hostConfig["NanoCpus"] = int64(math.Round(app.CPULimit * 1_000_000_000))
+	if app.CPUShares > 0 {
+		hostConfig["CpuShares"] = app.CPUShares
 	}
 	if app.MemoryLimitMB > 0 {
 		hostConfig["Memory"] = app.MemoryLimitMB * 1024 * 1024
 	}
+	devices := make([]map[string]string, 0, len(app.Devices))
+	for _, device := range app.Devices {
+		item := map[string]string{"PathOnHost": device.Host, "PathInContainer": device.Container}
+		if device.Permissions != "" {
+			item["CgroupPermissions"] = device.Permissions
+		}
+		devices = append(devices, item)
+	}
+	hostConfig["Devices"] = devices
 	spec := map[string]any{
 		"Image":        app.Image,
 		"Env":          env,
-		"Labels":       map[string]string{"nook.app": app.ID},
+		"Labels":       map[string]string{"nook.app": app.ID, "nook.app-data-folder": dataFolderName},
 		"ExposedPorts": exposed,
 		"HostConfig":   hostConfig,
+	}
+	if len(app.Command) > 0 {
+		spec["Cmd"] = app.Command
+	}
+	if app.Hostname != "" {
+		spec["Hostname"] = app.Hostname
 	}
 
 	var created struct{ Id string }
@@ -678,12 +921,78 @@ func (a *Apps) createContainer(app *App, name string) (string, error) {
 	return created.Id, nil
 }
 
+func ensureAppMountDirectory(root, path string) error {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	relative, err := filepath.Rel(root, path)
+	if err != nil || relative == "." || relative == ".." ||
+		strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+		return errors.New("Mount path must be a child of Files.")
+	}
+	rootInfo, err := os.Lstat(root)
+	if err != nil {
+		return err
+	}
+	if !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
+		return errors.New("Files root must be a real directory.")
+	}
+	current := root
+	for _, part := range strings.Split(relative, string(filepath.Separator)) {
+		current = filepath.Join(current, part)
+		if err := os.Mkdir(current, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+			return err
+		}
+		info, err := os.Lstat(current)
+		if err != nil {
+			return err
+		}
+		resolved, err := filepath.EvalSymlinks(current)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || resolved != current {
+			return errors.New("Mount path must not contain symlinks.")
+		}
+	}
+	return nil
+}
+
+func (a *Apps) resolveVolumeHost(host, appDataDir string) (string, error) {
+	scope, remainder, err := appVolumePathParts(host)
+	if err != nil {
+		return "", err
+	}
+	base := appDataDir
+	switch scope {
+	case "data":
+		base = filepath.Join(a.cfg.FilesRoot, "Data")
+	case "files":
+		base = a.cfg.FilesRoot
+	}
+	path := filepath.Clean(filepath.Join(base, filepath.FromSlash(remainder)))
+	relative, err := filepath.Rel(base, path)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+		return "", errors.New("Host volume path escapes Files.")
+	}
+	return path, nil
+}
+
 func (a *Apps) redeploy(app *App, old Container) (string, error) {
 	return a.redeployWithJob(app, old, nil)
 }
 
 func (a *Apps) redeployWithJob(app *App, old Container, job *appInstallJob) (string, error) {
 	if err := a.pullImage(app.Image, job); err != nil {
+		return "", err
+	}
+	restoreData, err := a.migrateAppData(*app, old.AppDataFolder)
+	if err != nil {
 		return "", err
 	}
 	tempName := fmt.Sprintf("nook-%s-update-%x", app.ID, time.Now().UnixNano())
@@ -693,7 +1002,7 @@ func (a *Apps) redeployWithJob(app *App, old Container, job *appInstallJob) (str
 	}
 	newID, err := a.createContainer(app, tempName)
 	if err != nil {
-		return "", err
+		return "", rollbackDataMigration(err, restoreData)
 	}
 	oldWasRunning := old.State == "running"
 	if oldWasRunning {
@@ -702,7 +1011,7 @@ func (a *Apps) redeployWithJob(app *App, old Container, job *appInstallJob) (str
 			job.addLog("Stopping previous container.")
 		}
 		if err := a.docker.call("POST", "/containers/"+old.ID+"/stop", nil, nil); err != nil {
-			return "", a.rollbackRedeploy(newID, old, false, fmt.Errorf("Could not stop the existing app: %w", err))
+			return "", a.rollbackRedeploy(newID, old, false, fmt.Errorf("Could not stop the existing app: %w", err), restoreData)
 		}
 	}
 	if job != nil {
@@ -710,14 +1019,14 @@ func (a *Apps) redeployWithJob(app *App, old Container, job *appInstallJob) (str
 		job.addLog("Starting replacement container.")
 	}
 	if err := a.docker.call("POST", "/containers/"+newID+"/start", nil, nil); err != nil {
-		return "", a.rollbackRedeploy(newID, old, oldWasRunning, fmt.Errorf("Could not start the edited app: %w", err))
+		return "", a.rollbackRedeploy(newID, old, oldWasRunning, fmt.Errorf("Could not start the edited app: %w", err), restoreData)
 	}
 	if job != nil {
 		job.update("Removing previous container", 99)
 		job.addLog("Removing previous container.")
 	}
 	if err := a.removeContainer(old.ID); err != nil {
-		return "", a.rollbackRedeploy(newID, old, oldWasRunning, fmt.Errorf("Could not remove the previous app container: %w", err))
+		return "", a.rollbackRedeploy(newID, old, oldWasRunning, fmt.Errorf("Could not remove the previous app container: %w", err), restoreData)
 	}
 	if err := a.docker.call("POST", "/containers/"+newID+"/rename?name="+url.QueryEscape("nook-"+app.ID), nil, nil); err != nil {
 		return "The app is running with the new settings, but Docker could not restore its standard container name: " + err.Error(), nil
@@ -725,10 +1034,85 @@ func (a *Apps) redeployWithJob(app *App, old Container, job *appInstallJob) (str
 	return "", nil
 }
 
-func (a *Apps) rollbackRedeploy(newID string, old Container, restartOld bool, cause error) error {
+func (a *Apps) migrateLegacyAppData(app App) (func() error, error) {
+	return a.migrateAppData(app, "")
+}
+
+func (a *Apps) migrateAppData(app App, oldFolderName string) (func() error, error) {
+	folderName, err := appDataFolderName(app.Name)
+	if err != nil {
+		return nil, err
+	}
+	dataRoot := filepath.Join(a.cfg.FilesRoot, "Data")
+	if _, err := ensureRealDirectory(dataRoot, 0o755); err != nil {
+		return nil, fmt.Errorf("Could not access app data folder %s: %w", dataRoot, err)
+	}
+	sourceName := oldFolderName
+	if sourceName == "" || sourceName == folderName {
+		sourceName = app.ID
+	}
+	if sourceName != app.ID {
+		if _, err := appDataFolderName(sourceName); err != nil {
+			return nil, fmt.Errorf("Could not identify the previous app data folder: %w", err)
+		}
+	}
+	sourceDir := filepath.Join(dataRoot, sourceName)
+	appNameDir := filepath.Join(dataRoot, folderName)
+	noRollback := func() error { return nil }
+	if sourceDir == appNameDir {
+		return noRollback, nil
+	}
+	sourceInfo, err := os.Lstat(sourceDir)
+	if os.IsNotExist(err) && sourceName != app.ID {
+		sourceName = app.ID
+		sourceDir = filepath.Join(dataRoot, sourceName)
+		sourceInfo, err = os.Lstat(sourceDir)
+	}
+	if os.IsNotExist(err) {
+		return noRollback, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("Could not inspect previous app data folder %s: %w", sourceDir, err)
+	}
+	if !sourceInfo.IsDir() || sourceInfo.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("Previous app data path %s is not a real directory.", sourceDir)
+	}
+	if _, err := os.Lstat(appNameDir); err == nil {
+		return nil, fmt.Errorf("Both previous and new app data folders exist for %s; reconcile them before redeploying.", app.Name)
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("Could not inspect app data folder %s: %w", appNameDir, err)
+	}
+	if err := os.Rename(sourceDir, appNameDir); err != nil {
+		return nil, fmt.Errorf("Could not migrate app data from %s to %s: %w", sourceDir, appNameDir, err)
+	}
+	return func() error {
+		if _, err := os.Lstat(sourceDir); err == nil {
+			return fmt.Errorf("previous app data folder %s already exists", sourceDir)
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		return os.Rename(appNameDir, sourceDir)
+	}, nil
+}
+
+func rollbackDataMigration(cause error, restoreData func() error) error {
+	if restoreData != nil {
+		if err := restoreData(); err != nil {
+			return fmt.Errorf("%w (could not restore legacy app data folder: %v)", cause, err)
+		}
+	}
+	return cause
+}
+
+func (a *Apps) rollbackRedeploy(newID string, old Container, restartOld bool, cause error, restoreData func() error) error {
 	var failures []error
 	if err := a.removeContainer(newID); err != nil {
-		failures = append(failures, err)
+		return fmt.Errorf("%w (could not remove replacement container %s; app data remains in its app-name folder: %v)", cause, newID, err)
+	}
+	if restoreData != nil {
+		if err := restoreData(); err != nil {
+			return fmt.Errorf("%w (could not restore legacy app data folder: %v)", cause, err)
+		}
 	}
 	if restartOld {
 		if err := a.docker.call("POST", "/containers/"+old.ID+"/start", nil, nil); err != nil {

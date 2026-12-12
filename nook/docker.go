@@ -80,6 +80,7 @@ type Container struct {
 	Status        string              `json:"status"`
 	Ports         []int               `json:"ports"` // published host ports
 	App           string              `json:"app,omitempty"`
+	AppDataFolder string              `json:"-"`
 	Created       int64               `json:"created"`
 	Resources     *ContainerResources `json:"resources,omitempty"`
 	ResourceError string              `json:"resource_error,omitempty"`
@@ -131,7 +132,10 @@ func (d *Docker) list() ([]Container, error) {
 	}
 	out := make([]Container, 0, len(raw))
 	for _, c := range raw {
-		item := Container{ID: c.ID[:12], Image: c.Image, State: c.State, Status: c.Status, Created: c.Created, App: c.Labels["nook.app"]}
+		item := Container{
+			ID: c.ID[:12], Image: c.Image, State: c.State, Status: c.Status, Created: c.Created,
+			App: c.Labels["nook.app"], AppDataFolder: c.Labels["nook.app-data-folder"],
+		}
 		if len(c.Names) > 0 {
 			item.Name = strings.TrimPrefix(c.Names[0], "/")
 		}

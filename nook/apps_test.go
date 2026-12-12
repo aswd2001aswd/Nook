@@ -43,9 +43,8 @@ func TestAppInstallStoresBindDataUnderFilesData(t *testing.T) {
 		case r.URL.Path == "/v1.41/containers/create":
 			var spec struct {
 				HostConfig struct {
-					Binds    []string
-					NanoCpus int64
-					Memory   int64
+					Binds  []string
+					Memory int64
 				}
 			}
 			if err := json.NewDecoder(r.Body).Decode(&spec); err != nil {
@@ -54,9 +53,8 @@ func TestAppInstallStoresBindDataUnderFilesData(t *testing.T) {
 				return
 			}
 			binds = spec.HostConfig.Binds
-			if spec.HostConfig.NanoCpus != 1_500_000_000 || spec.HostConfig.Memory != 512*1024*1024 {
-				t.Errorf("container resource limits = CPU %d, RAM %d; want 1500000000 NanoCPUs and 536870912 bytes",
-					spec.HostConfig.NanoCpus, spec.HostConfig.Memory)
+			if spec.HostConfig.Memory != 512*1024*1024 {
+				t.Errorf("container RAM limit = %d; want 536870912 bytes", spec.HostConfig.Memory)
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"Id":"test-container"}`)
@@ -77,14 +75,14 @@ func TestAppInstallStoresBindDataUnderFilesData(t *testing.T) {
 	apps := newApps(Config{DataDir: dataDir, FilesRoot: filesRoot}, &Docker{client: dockerTestClient(t, server)})
 	app := &App{
 		ID: "jellyfin", Name: "Jellyfin", Image: "jellyfin/jellyfin",
-		Volumes:  []VolumeMap{{Host: "{data}/config", Container: "/config"}},
-		CPULimit: 1.5, MemoryLimitMB: 512,
+		Volumes:       []VolumeMap{{Host: "{data}/config", Container: "/config"}},
+		MemoryLimitMB: 512,
 	}
 	if err := apps.install(app); err != nil {
 		t.Fatal(err)
 	}
 
-	hostPath := filepath.Join(filesRoot, "Data", "jellyfin", "config")
+	hostPath := filepath.Join(filesRoot, "Data", "Jellyfin", "config")
 	expected := hostPath + ":/config"
 	if !reflect.DeepEqual(binds, []string{expected}) {
 		t.Fatalf("container binds = %#v, want %#v", binds, []string{expected})
@@ -99,7 +97,7 @@ func TestAppInstallStoresBindDataUnderFilesData(t *testing.T) {
 
 func TestValidateAppSettingsRejectsUnsafeValues(t *testing.T) {
 	app := App{
-		ID: "jellyfin", Image: "jellyfin/jellyfin:latest",
+		ID: "jellyfin", Name: "Jellyfin", Image: "jellyfin/jellyfin:latest",
 		Volumes: []VolumeMap{{Host: "{data}/../../etc", Container: "/config"}},
 	}
 	if err := validateAppSettings(app); err == nil {
@@ -116,11 +114,11 @@ func TestValidateAppSettingsRejectsUnsafeValues(t *testing.T) {
 		t.Fatal("image containing query characters was accepted")
 	}
 	app.Image = "jellyfin/jellyfin"
-	app.CPULimit = 1025
+	app.Name = "../outside"
 	if err := validateAppSettings(app); err == nil {
-		t.Fatal("CPU limit above the maximum was accepted")
+		t.Fatal("unsafe app name was accepted as a data folder")
 	}
-	app.CPULimit = 0
+	app.Name = "Jellyfin"
 	app.MemoryLimitMB = -1
 	if err := validateAppSettings(app); err == nil {
 		t.Fatal("negative RAM limit was accepted")
@@ -131,6 +129,156 @@ func TestValidateAppSettingsRejectsUnsafeValues(t *testing.T) {
 	}
 }
 
+func TestValidateAppSettingsAcceptsCasaOSConfiguration(t *testing.T) {
+	app := App{
+		ID: "jellyfin", Name: "Jellyfin", Image: "linuxserver/jellyfin:latest",
+		IconURL: "https://example.com/icon.png", WebUI: "http://{host}:8096/", Network: "bridge",
+		Ports: []PortMap{{Host: 7359, Container: 7359, Protocol: "tcp"}},
+		Volumes: []VolumeMap{
+			{Host: "/DATA/Media", Container: "/Media"},
+			{Host: "/DATA/AppData/Jellyfin/config", Container: "/config"},
+		},
+		Env:     map[string]string{"PGID": "1000", "PUID": "1000", "TZ": "Etc/UTC"},
+		Devices: []DeviceMap{{Host: "/dev/dri", Container: "/dev/dri", Permissions: "rwm"}},
+		Command: []string{"--example-flag"}, CPUShares: 1024, RestartPolicy: "always",
+		Capabilities: []string{"NET_ADMIN"}, Hostname: "jellyfin",
+	}
+	if err := validateAppSettings(app); err != nil {
+		t.Fatalf("valid CasaOS-style settings were rejected: %v", err)
+	}
+	app.Volumes[0].Host = "/DATA/../../etc"
+	if err := validateAppSettings(app); err == nil {
+		t.Fatal("volume path escaping Files was accepted")
+	}
+	app.Volumes[0].Host = "/DATA/Media"
+	app.Ports[0].Protocol = "sctp"
+	if err := validateAppSettings(app); err == nil {
+		t.Fatal("unsupported port protocol was accepted")
+	}
+}
+
+func TestCreateContainerMapsCasaOSSettings(t *testing.T) {
+	var spec map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1.41/containers/create" {
+			http.NotFound(w, r)
+			return
+		}
+		if err := json.NewDecoder(r.Body).Decode(&spec); err != nil {
+			t.Errorf("decode container spec: %v", err)
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"Id":"test-container"}`)
+	}))
+	defer server.Close()
+	filesRoot := t.TempDir()
+	apps := newApps(Config{FilesRoot: filesRoot}, &Docker{client: dockerTestClient(t, server)})
+	app := &App{
+		ID: "jellyfin", Name: "Jellyfin", Image: "linuxserver/jellyfin:latest",
+		Network: "bridge", Ports: []PortMap{{Host: 7359, Container: 7359, Protocol: "udp"}},
+		Volumes: []VolumeMap{
+			{Host: "/DATA/Media", Container: "/Media"},
+			{Host: "/DATA/AppData/Jellyfin/config", Container: "/config"},
+		},
+		Env: map[string]string{"TZ": "Etc/UTC"}, Devices: []DeviceMap{{Host: "/dev/dri", Container: "/dev/dri", Permissions: "rwm"}},
+		Command: []string{"--example-flag"}, Privileged: true, CPUShares: 1024,
+		RestartPolicy: "always", Capabilities: []string{"NET_ADMIN"}, Hostname: "jellyfin",
+	}
+	if _, err := apps.createContainer(app, "nook-jellyfin"); err != nil {
+		t.Fatal(err)
+	}
+	rawHostConfig, ok := spec["HostConfig"].(map[string]any)
+	if !ok {
+		t.Fatalf("HostConfig = %#v", spec["HostConfig"])
+	}
+	if rawHostConfig["NetworkMode"] != "bridge" || rawHostConfig["CpuShares"] != float64(1024) ||
+		rawHostConfig["Privileged"] != true {
+		t.Fatalf("HostConfig settings = %#v", rawHostConfig)
+	}
+	if rawHostConfig["RestartPolicy"].(map[string]any)["Name"] != "always" {
+		t.Fatalf("restart policy = %#v", rawHostConfig["RestartPolicy"])
+	}
+	if _, ok := rawHostConfig["PortBindings"].(map[string]any)["7359/udp"]; !ok {
+		t.Fatalf("UDP port binding missing: %#v", rawHostConfig["PortBindings"])
+	}
+	wantBinds := []any{
+		filepath.Join(filesRoot, "Media") + ":/Media",
+		filepath.Join(filesRoot, "Data", "Jellyfin", "config") + ":/config",
+	}
+	if !reflect.DeepEqual(rawHostConfig["Binds"], wantBinds) {
+		t.Fatalf("volume binds = %#v, want %#v", rawHostConfig["Binds"], wantBinds)
+	}
+	if spec["Hostname"] != "jellyfin" || !reflect.DeepEqual(spec["Cmd"], []any{"--example-flag"}) {
+		t.Fatalf("container fields = %#v", spec)
+	}
+	if spec["Labels"].(map[string]any)["nook.app-data-folder"] != "Jellyfin" {
+		t.Fatalf("data folder label = %#v", spec["Labels"])
+	}
+}
+
+func TestMigrateLegacyAppDataCanRollback(t *testing.T) {
+	filesRoot := t.TempDir()
+	dataRoot := filepath.Join(filesRoot, "Data")
+	legacyDir := filepath.Join(dataRoot, "legacy-app")
+	legacyConfig := filepath.Join(legacyDir, "config")
+	if err := os.MkdirAll(legacyConfig, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacyConfig, "settings.json"), []byte("settings"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	apps := newApps(Config{FilesRoot: filesRoot}, nil)
+	restore, err := apps.migrateLegacyAppData(App{ID: "legacy-app", Name: "Legacy App"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	appNameDir := filepath.Join(dataRoot, "Legacy App")
+	if _, err := os.Stat(filepath.Join(appNameDir, "config", "settings.json")); err != nil {
+		t.Fatalf("migrated app data is missing: %v", err)
+	}
+	if _, err := os.Stat(legacyDir); !os.IsNotExist(err) {
+		t.Fatalf("legacy folder still exists after migration: %v", err)
+	}
+	if err := restore(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(legacyConfig, "settings.json")); err != nil {
+		t.Fatalf("legacy app data was not restored: %v", err)
+	}
+	if _, err := os.Stat(appNameDir); !os.IsNotExist(err) {
+		t.Fatalf("app-name folder still exists after rollback: %v", err)
+	}
+}
+
+func TestMigrateAppDataCanRenameAndRollback(t *testing.T) {
+	filesRoot := t.TempDir()
+	oldDir := filepath.Join(filesRoot, "Data", "Old Name")
+	newDir := filepath.Join(filesRoot, "Data", "New Name")
+	if err := os.MkdirAll(filepath.Join(oldDir, "config"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	apps := newApps(Config{FilesRoot: filesRoot}, nil)
+	restore, err := apps.migrateAppData(App{ID: "my-app", Name: "New Name"}, "Old Name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(newDir, "config")); err != nil {
+		t.Fatalf("app data was not moved to the renamed folder: %v", err)
+	}
+	if err := restore(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(oldDir, "config")); err != nil {
+		t.Fatalf("app data was not restored after rollback: %v", err)
+	}
+	if _, err := os.Stat(newDir); !os.IsNotExist(err) {
+		t.Fatalf("renamed app folder still exists after rollback: %v", err)
+	}
+}
+
 func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	root := t.TempDir()
 	dataDir := filepath.Join(root, "private-data")
@@ -138,19 +286,28 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(filesRoot, "Data"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	oldConfig := filepath.Join(filesRoot, "Data", "Jellyfin", "config")
+	if err := os.MkdirAll(oldConfig, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldConfig, "settings.json"), []byte("settings"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var calls []string
 	var deployedImage string
+	var deployedBinds []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls = append(calls, r.Method+" "+r.URL.Path)
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1.41/containers/json":
-			_, _ = io.WriteString(w, `[{"Id":"oldcontainer123456","Names":["/nook-jellyfin"],"Image":"jellyfin/jellyfin:latest","State":"running","Status":"Up","Created":1,"Labels":{"nook.app":"jellyfin"},"Ports":[]}]`)
+			_, _ = io.WriteString(w, `[{"Id":"oldcontainer123456","Names":["/nook-jellyfin"],"Image":"jellyfin/jellyfin:latest","State":"running","Status":"Up","Created":1,"Labels":{"nook.app":"jellyfin","nook.app-data-folder":"Jellyfin"},"Ports":[]}]`)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1.41/images/create":
 			_, _ = io.WriteString(w, "{\"status\":\"Downloading\",\"id\":\"layer-a\",\"progress\":\"25B / 100B\",\"progressDetail\":{\"current\":25,\"total\":100}}\n"+
 				"{\"status\":\"Pull complete\",\"id\":\"layer-a\"}\n")
 		case r.Method == http.MethodPost && r.URL.Path == "/v1.41/containers/create":
 			var spec struct {
-				Image string
+				Image      string
+				HostConfig struct{ Binds []string }
 			}
 			if err := json.NewDecoder(r.Body).Decode(&spec); err != nil {
 				t.Errorf("decode container spec: %v", err)
@@ -158,6 +315,7 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 				return
 			}
 			deployedImage = spec.Image
+			deployedBinds = spec.HostConfig.Binds
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"Id":"newcontainer123456"}`)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1.41/containers/oldcontainer/stop":
@@ -177,12 +335,13 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	}))
 	defer server.Close()
 	apps := newApps(Config{DataDir: dataDir, FilesRoot: filesRoot}, &Docker{client: dockerTestClient(t, server)})
+	newTitle := "Jellyfin Updated"
 	settings := AppSettings{
+		Name:          &newTitle,
 		Image:         "jellyfin/jellyfin:stable",
 		Ports:         []PortMap{{Host: 8097, Container: 8096}},
-		Volumes:       []VolumeMap{{Host: "{data}/config", Container: "/config"}},
+		Volumes:       []VolumeMap{{Host: "/DATA/AppData/Jellyfin/config", Container: "/config"}},
 		Env:           map[string]string{"TZ": "UTC"},
-		CPULimit:      2,
 		MemoryLimitMB: 1024,
 	}
 	body, err := json.Marshal(settings)
@@ -225,6 +384,16 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	if deployedImage != settings.Image {
 		t.Fatalf("deployed image = %q, want %q", deployedImage, settings.Image)
 	}
+	newConfig := filepath.Join(filesRoot, "Data", newTitle, "config")
+	if !reflect.DeepEqual(deployedBinds, []string{newConfig + ":/config"}) {
+		t.Fatalf("deployed binds = %#v, want renamed app-data bind %q", deployedBinds, newConfig+":/config")
+	}
+	if _, err := os.Stat(filepath.Join(newConfig, "settings.json")); err != nil {
+		t.Fatalf("app data was not preserved during title change: %v", err)
+	}
+	if _, err := os.Stat(oldConfig); !os.IsNotExist(err) {
+		t.Fatalf("old app data folder still exists after title change: %v", err)
+	}
 	wantCalls := []string{
 		"GET /v1.41/containers/json",
 		"POST /v1.41/images/create",
@@ -244,9 +413,13 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	if overrides["jellyfin"].Image != settings.Image {
 		t.Fatalf("saved image = %q, want %q", overrides["jellyfin"].Image, settings.Image)
 	}
-	if overrides["jellyfin"].CPULimit != settings.CPULimit || overrides["jellyfin"].MemoryLimitMB != settings.MemoryLimitMB {
-		t.Fatalf("saved resource limits = CPU %v, RAM %d MiB; want CPU %v, RAM %d MiB",
-			overrides["jellyfin"].CPULimit, overrides["jellyfin"].MemoryLimitMB, settings.CPULimit, settings.MemoryLimitMB)
+	if overrides["jellyfin"].Name == nil || *overrides["jellyfin"].Name != newTitle ||
+		overrides["jellyfin"].Volumes[0].Host != "/DATA/AppData/Jellyfin Updated/config" {
+		t.Fatalf("saved renamed app settings = %#v", overrides["jellyfin"])
+	}
+	if overrides["jellyfin"].MemoryLimitMB != settings.MemoryLimitMB {
+		t.Fatalf("saved RAM limit = %d MiB, want %d MiB",
+			overrides["jellyfin"].MemoryLimitMB, settings.MemoryLimitMB)
 	}
 	statusReq := httptest.NewRequest(http.MethodGet, "/api/apps/jellyfin/install-progress", nil)
 	statusReq.SetPathValue("id", "jellyfin")
@@ -269,7 +442,9 @@ func TestBuiltinCatalogIncludesLinuxServerApps(t *testing.T) {
 		t.Fatalf("builtin catalog has %d apps, want 252", len(byID))
 	}
 	jellyfin, ok := byID["jellyfin"]
-	if !ok || jellyfin.Image != "linuxserver/jellyfin:12.4ubu2604-ls63" {
+	if !ok || jellyfin.Image != "linuxserver/jellyfin:latest" ||
+		jellyfin.IconURL != "https://cdn.jsdelivr.net/gh/IceWhaleTech/CasaOS-AppStore@main/Apps/Jellyfin/icon.png" ||
+		jellyfin.CPUShares != 1024 || jellyfin.RestartPolicy != "always" {
 		t.Fatalf("LinuxServer Jellyfin entry = %#v", jellyfin)
 	}
 }

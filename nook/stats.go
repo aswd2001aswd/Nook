@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"net/http"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,19 +20,20 @@ type Disk struct {
 }
 
 type Stats struct {
-	Hostname       string    `json:"hostname"`
-	CPUPercent     float64   `json:"cpu_percent"`
-	CPUCorePercent []CPUCore `json:"cpu_cores"`
-	MemTotal       uint64    `json:"mem_total"`
-	MemUsed        uint64    `json:"mem_used"`
-	SwapTotal      uint64    `json:"swap_total"`
-	SwapUsed       uint64    `json:"swap_used"`
-	Disks          []Disk    `json:"disks"`
-	RxPerSec       float64   `json:"rx_per_sec"`
-	TxPerSec       float64   `json:"tx_per_sec"`
-	Uptime         float64   `json:"uptime_seconds"`
-	Load           []float64 `json:"load"`
-	TempC          *float64  `json:"temp_c"`
+	Hostname          string    `json:"hostname"`
+	CPUPercent        float64   `json:"cpu_percent"`
+	CPUCorePercent    []CPUCore `json:"cpu_cores"`
+	CPUCoresAvailable int       `json:"cpu_cores_available"`
+	MemTotal          uint64    `json:"mem_total"`
+	MemUsed           uint64    `json:"mem_used"`
+	SwapTotal         uint64    `json:"swap_total"`
+	SwapUsed          uint64    `json:"swap_used"`
+	Disks             []Disk    `json:"disks"`
+	RxPerSec          float64   `json:"rx_per_sec"`
+	TxPerSec          float64   `json:"tx_per_sec"`
+	Uptime            float64   `json:"uptime_seconds"`
+	Load              []float64 `json:"load"`
+	TempC             *float64  `json:"temp_c"`
 }
 
 type CPUCore struct {
@@ -261,7 +263,7 @@ func readTemp() *float64 {
 }
 
 func (s *Sampler) handle(w http.ResponseWriter, r *http.Request) {
-	st := Stats{Disks: readDisks(), TempC: readTemp(), Load: []float64{}}
+	st := Stats{Disks: readDisks(), TempC: readTemp(), Load: []float64{}, CPUCoresAvailable: runtime.NumCPU()}
 	st.Hostname, _ = os.Hostname()
 	st.MemTotal, st.MemUsed, st.SwapTotal, st.SwapUsed = readMem()
 	s.mu.RLock()

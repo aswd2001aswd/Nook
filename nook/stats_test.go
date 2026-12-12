@@ -1,9 +1,25 @@
 package main
 
 import (
+	"encoding/json"
 	"math"
+	"net/http/httptest"
+	"runtime"
 	"testing"
 )
+
+func TestStatsReportsAvailableCPUCount(t *testing.T) {
+	rec := httptest.NewRecorder()
+	(&Sampler{}).handle(rec, httptest.NewRequest("GET", "/api/stats", nil))
+
+	var stats Stats
+	if err := json.Unmarshal(rec.Body.Bytes(), &stats); err != nil {
+		t.Fatal(err)
+	}
+	if stats.CPUCoresAvailable != runtime.NumCPU() {
+		t.Fatalf("available CPU cores = %d, want %d", stats.CPUCoresAvailable, runtime.NumCPU())
+	}
+}
 
 func TestParseCPUSamplesAndPerCorePercentages(t *testing.T) {
 	previousAggregate, previousCores := parseCPUSamples([]byte(

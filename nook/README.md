@@ -39,7 +39,7 @@ Nook must run as root to manage persistent mounts and the host Samba configurati
 
 On startup, Nook creates `Documents`, `Data`, and `Media` inside its configured Files root. The included `nook.service` sets that root to `/home`, so those folders appear directly in the Files page. This also lets authenticated Nook users read and write all content under `/home`, including other users' home directories. Set `-files` to a dedicated directory or `/home/<user>` instead if that access is not intended.
 
-New app-store installs put bind-mounted app data under `Data/<app-id>` in the Files root. App Store edits persist per-app image, port, volume, environment, CPU (cores), and RAM (MiB) settings; blank resource limits mean unlimited. Redeploying stops and replaces the container while preserving files. Installed apps can also be edited or restarted from their Home page tiles. Existing containers keep their current bind mounts and data; removing and reinstalling a container uses the new location but does not migrate old data. Docker images remain in Docker's own storage.
+New app-store installs put bind-mounted app data under `Data/<app-name>` in the Files root. Existing app data under `Data/<app-id>` is moved to the app-name folder when that app is next redeployed, and restored if the replacement fails. Renaming an installed app also migrates its app-name data folder and updates volume paths under `/DATA/AppData/<old-name>`. App Store edits persist the title, icon and Web UI URLs, image, network, TCP/UDP ports, volumes, environment, devices, command, privileges, RAM limit, CPU shares, restart policy, capabilities, and hostname. `/DATA/<path>` volume sources resolve beneath the configured Files root; `/DATA/AppData/<path>` resolves beneath its `Data` directory. CPU Shares set Docker's relative CPU weight (Low 512, Medium 1024, High 2048); they do not impose a CPU quota. Redeploying stops and replaces the container while preserving files. Installed apps can also be edited or restarted from their Home page tiles; app settings can be edited from the Containers page. Existing unmanaged containers keep their current bind mounts and data; removing and reinstalling a container uses the new location but does not migrate old data. Docker images remain in Docker's own storage.
 
 The Storage page can mount existing filesystems under `/mnt/nook` and format unmounted partitions as ext4 after an explicit typed confirmation. Formatting permanently erases the selected partition. Nook blocks formatting the root/system disk and any mounted or Nook-managed partition; it never formats disks automatically. Mounts are enabled with systemd mount units; unmounting disables the unit.
 
@@ -59,16 +59,25 @@ Drop a JSON file into a folder and start Nook with `-apps /path/to/folder`:
       "name": "My App",
       "description": "What it does, in one sentence.",
       "icon": "🧩",
+      "icon_url": "https://example.com/icon.png",
+      "web_ui": "http://{host}:8090/",
       "image": "vendor/image:tag",
-      "cpu_limit": 1.5,
+      "network": "bridge",
       "memory_limit_mb": 1024,
-      "ports": [{ "host": 8090, "container": 80 }],
+      "cpu_shares": 1024,
+      "restart_policy": "unless-stopped",
+      "ports": [{ "host": 8090, "container": 80, "protocol": "tcp" }],
       "volumes": [{ "host": "{data}/config", "container": "/config" }],
-      "env": { "KEY": "value" }
+      "env": { "KEY": "value" },
+      "devices": [{ "host": "/dev/dri", "container": "/dev/dri", "permissions": "rwm" }],
+      "command": ["--example-flag"],
+      "privileged": false,
+      "cap_add": ["NET_ADMIN"],
+      "hostname": "my-app"
     }
 
-`{data}` expands to `Data/<app-id>` under Nook's configured Files root.
-`cpu_limit` is an optional number of CPU cores and `memory_limit_mb` is an optional RAM limit in MiB; omit either or set it to `0` for no limit.
+`{data}` expands to `Data/<app-name>` under Nook's configured Files root. CasaOS-style `/DATA/...` host paths are also supported and remain confined to that Files root. `{host}` in a Web UI URL expands to the browser's current hostname.
+`memory_limit_mb` is an optional RAM limit in MiB; omit it or set it to `0` for no limit.
 
 ## Security notes
 

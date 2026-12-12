@@ -201,6 +201,7 @@ function renderNetworkGraph(rx, tx) {
 
 function tile(c) {
   const app = state.apps.find((item) => item.id === c.app);
+  const displayName = app?.name || c.name;
   const ports = c.ports || [];
   const resources = c.resources;
   const monitor = c.state !== 'running' ? '' : resources
@@ -211,11 +212,17 @@ function tile(c) {
           ${gauge(resources.memory_available ? pct(resources.memory_usage, resources.memory_limit) : 0)}</div>
       </div>`
     : `<div class="resource-error" title="${esc(c.resource_error || '')}">Resource metrics unavailable</div>`;
-  const contents = `<div class="app-tile-top"><span class="app-icon">${esc(app?.icon || '📦')}</span><i class="dot ${esc(c.state)}"></i></div>
-    <span class="nm">${esc(c.name)}</span><span class="sub">${esc(c.image)}</span>${monitor}
+  const icon = app?.icon_url
+    ? `<img class="app-icon" src="${esc(app.icon_url)}" alt="">`
+    : `<span class="app-icon">${esc(app?.icon || '📦')}</span>`;
+  const contents = `<div class="app-tile-top">${icon}<i class="dot ${esc(c.state)}"></i></div>
+    <span class="nm">${esc(displayName)}</span><span class="sub">${esc(c.image)}</span>${monitor}
     <span class="st"><i class="dot ${esc(c.state)}"></i>${esc(c.state === 'running' && ports.length ? 'Open on port ' + ports[0] : c.status)}</span>`;
-  const link = c.state === 'running' && ports.length
-    ? `<a class="app-tile-link" href="http://${esc(location.hostname)}:${ports[0]}" target="_blank" rel="noopener">${contents}</a>`
+  const webURL = app?.web_ui
+    ? app.web_ui.replaceAll('{host}', location.hostname)
+    : c.state === 'running' && ports.length ? `http://${location.hostname}:${ports[0]}` : '';
+  const link = c.state === 'running' && webURL
+    ? `<a class="app-tile-link" href="${esc(webURL)}" target="_blank" rel="noopener">${contents}</a>`
     : `<div class="app-tile-link">${contents}</div>`;
   const actions = `<div class="app-tile-actions">${app ? `<button class="btn sm" type="button" data-act="home-appedit" data-id="${esc(app.id)}">Edit</button>` : ''}
     ${c.state === 'running'
@@ -228,17 +235,24 @@ function tile(c) {
 async function viewContainers() {
   main().innerHTML = `<div class="head"><h1>Containers</h1><span class="sub">Everything running through Docker on this server.</span></div><div id="list"></div>`;
   try {
-    const list = await api('GET', '/api/containers');
-    $('#list').innerHTML = list.length ? `<div class="scroll"><table><thead><tr><th>Name</th><th>Image</th><th>Status</th><th></th></tr></thead><tbody>${list.map((c) => `
-      <tr><td><b>${esc(c.name)}</b></td><td class="sub">${esc(c.image)}</td>
+    const [list, apps] = await Promise.all([
+      api('GET', '/api/containers'),
+      api('GET', '/api/apps'),
+    ]);
+    state.apps = apps;
+    $('#list').innerHTML = list.length ? `<div class="scroll"><table><thead><tr><th>Name</th><th>Image</th><th>Status</th><th></th></tr></thead><tbody>${list.map((c) => {
+      const app = apps.find((item) => item.id === c.app);
+      return `<tr><td><b>${esc(app?.name || c.name)}</b>${app && app.name !== c.name ? `<div class="sub">${esc(c.name)}</div>` : ''}</td><td class="sub">${esc(c.image)}</td>
       <td><i class="dot ${esc(c.state)}"></i> ${esc(c.status)}</td>
       <td class="act">
+        ${app ? `<button class="btn sm" data-act="appedit" data-id="${esc(app.id)}">Edit resources</button> ` : ''}
         ${c.state === 'running'
           ? `<button class="btn sm" data-act="cstop" data-id="${esc(c.id)}">Stop</button> <button class="btn sm" data-act="crestart" data-id="${esc(c.id)}">Restart</button>`
           : `<button class="btn sm" data-act="cstart" data-id="${esc(c.id)}">Start</button>`}
         <button class="btn sm" data-act="clogs" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Logs</button>
         <button class="btn sm danger" data-act="cremove" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Remove</button>
-      </td></tr>`).join('')}</tbody></table></div>`
+      </td></tr>`;
+    }).join('')}</tbody></table></div>`
       : `<div class="empty"><b>No containers.</b><br>Apps you install from the App store show up here.</div>`;
   } catch (e) { showError(e); }
 }
@@ -255,82 +269,213 @@ async function showLogs(id, name) {
 
 /* ---------- store ---------- */
 async function viewStore() {
-  main().innerHTML = `<div class="head"><h1>App store</h1><span class="sub">One click installs an app and keeps it running. App data is stored in Files / Data.</span></div><div id="cards"></div>`;
+  main().innerHTML = `<div class="head"><h1>App store</h1><span class="sub">One click installs an app and keeps it running. App data is stored in Files / Data.</span></div>
+    <div class="store-search-row"><input id="storeSearch" type="search" placeholder="Search apps by name or description" aria-label="Search apps"><span id="storeCount" class="sub" aria-live="polite"></span></div>
+    <div id="cards"></div>`;
   try {
     const apps = await api('GET', '/api/apps');
     state.apps = apps;
-    $('#cards').innerHTML = `<div class="cards">${apps.map((a) => `<div class="card">
-      <div class="ic" aria-hidden="true">${esc(a.icon || '📦')}</div><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p>
-      <button class="btn ${a.installed ? '' : 'primary'}" data-act="appedit" data-id="${esc(a.id)}">${a.installed ? 'Edit install' : `Customize & install ${esc(a.name)}`}</button>
-    </div>`).join('')}</div>`;
+    const renderCards = () => {
+      const query = $('#storeSearch').value.trim().toLowerCase();
+      const filtered = apps.filter((app) => [app.name, app.description, app.id, app.image]
+        .some((value) => String(value || '').toLowerCase().includes(query)));
+      $('#storeCount').textContent = query
+        ? `${filtered.length} of ${apps.length} apps`
+        : `${apps.length} apps`;
+      $('#cards').innerHTML = filtered.length ? `<div class="cards">${filtered.map((a) => `<div class="card">
+        <div class="ic" aria-hidden="true">${a.icon_url ? `<img src="${esc(a.icon_url)}" alt="">` : esc(a.icon || '📦')}</div><h3>${esc(a.name)}</h3>
+        <button class="btn ${a.installed ? '' : 'primary'}" data-act="appedit" data-id="${esc(a.id)}">${a.installed ? 'Edit install' : `Customize & install ${esc(a.name)}`}</button>
+      </div>`).join('')}</div>`
+        : `<div class="empty"><b>No matching apps.</b><br>Try a different search.</div>`;
+    };
+    $('#storeSearch').addEventListener('input', renderCards);
+    renderCards();
   } catch (e) { showError(e); }
 }
 
-function showAppEditor(app, initial = {}) {
+async function showAppEditor(app, initial = {}) {
   const dlg = $('#dlg');
   const image = initial.image ?? app.image;
-  const ports = initial.ports ?? (app.ports || []).map((p) => `${p.host}:${p.container}`).join('\n');
-  const volumes = initial.volumes ?? (app.volumes || []).map((v) => `${v.host}:${v.container}`).join('\n');
-  const env = initial.env ?? Object.entries(app.env || {}).map(([k, v]) => `${k}=${v}`).join('\n');
-  const cpuLimit = initial.cpu_limit ?? app.cpu_limit ?? 0;
+  const title = initial.name ?? app.name;
+  const iconURL = initial.icon_url ?? app.icon_url ?? '';
+  const webUI = initial.web_ui ?? app.web_ui ?? '';
+  const network = initial.network ?? app.network ?? 'bridge';
+  const listText = (key, values, format) => typeof initial[key] === 'string'
+    ? initial[key] : (initial[key] ?? values ?? []).map(format).join('\n');
+  const ports = listText('ports', app.ports, (p) => `${p.host}:${p.container}:${p.protocol || 'tcp'}`);
+  const volumeRows = Array.isArray(initial.volumes) ? initial.volumes : app.volumes || [];
+  const deviceRows = Array.isArray(initial.devices) ? initial.devices : app.devices || [];
+  const envRows = Array.isArray(initial.env)
+    ? initial.env
+    : Object.entries(initial.env ?? app.env ?? {}).map(([key, value]) => ({ key, value }));
+  const command = listText('command', app.command, (part) => part);
+  const capabilities = listText('cap_add', app.cap_add, (cap) => cap);
   const memoryLimitMB = initial.memory_limit_mb ?? app.memory_limit_mb ?? 0;
+  const cpuShares = String(initial.cpu_shares ?? app.cpu_shares ?? 1024);
+  const privileged = Object.hasOwn(initial, 'privileged')
+    ? initial.privileged === 'on' || initial.privileged === true
+    : app.privileged === true;
+  const restartPolicy = initial.restart_policy ?? app.restart_policy ?? 'unless-stopped';
+  const renderVolumeRow = (volume = {}) => `<div class="setting-row" data-setting-row="volume">
+    <label>Host storage<input type="text" data-volume-host value="${esc(volume.host || '')}" placeholder="/DATA/Media"></label>
+    <label>Container storage<input type="text" data-volume-container value="${esc(volume.container || '')}" placeholder="/Media"></label>
+    <button class="btn sm danger" type="button" data-row-remove aria-label="Remove volume">Remove</button>
+  </div>`;
+  const renderEnvRow = (env = {}) => `<div class="setting-row" data-setting-row="environment">
+    <label>Key<input type="text" data-env-key value="${esc(env.key || '')}" placeholder="TZ"></label>
+    <label>Value<input type="text" data-env-value value="${esc(env.value || '')}" placeholder="Etc/UTC"></label>
+    <button class="btn sm danger" type="button" data-row-remove aria-label="Remove environment variable">Remove</button>
+  </div>`;
+  const renderDeviceRow = (device = {}) => `<div class="setting-row" data-setting-row="device">
+    <label>Host<input type="text" data-device-host value="${esc(device.host || '')}" placeholder="/dev/dri"></label>
+    <label>Container<input type="text" data-device-container value="${esc(device.container || '')}" placeholder="/dev/dri"></label>
+    <label>Permissions<input type="text" data-device-permissions value="${esc(device.permissions || '')}" placeholder="rwm"></label>
+    <button class="btn sm danger" type="button" data-row-remove aria-label="Remove device">Remove</button>
+  </div>`;
   dlg.innerHTML = `<form id="appEditForm" class="form-card" novalidate>
-    <h2>${app.installed ? 'Edit install' : 'Customize install'}: ${esc(app.name)}</h2>
-    <p class="sub">App data stays under Files / Data / ${esc(app.id)}. Use {data} paths for volumes so data remains there.</p>
-    <label>Container image<input type="text" name="image" value="${esc(image)}" required></label>
-    <div class="resource-limit-fields">
-      <label>CPU limit (cores; blank means no limit)<input type="number" name="cpu_limit" min="0.01" max="1024" step="0.01" value="${cpuLimit ? esc(cpuLimit) : ''}" placeholder="No limit"></label>
+    <h2>${app.installed ? 'Edit container' : 'Customize install'}: ${esc(app.name)}</h2>
+    <p class="sub">App data stays under Files / Data / ${esc(title)}. Use {data} or /DATA paths for volumes.</p>
+    <section class="editor-section"><h3>Container</h3>
+      <label>Docker Image *<input type="text" name="image" value="${esc(image)}" required></label>
+      <label>Title *<input type="text" name="name" value="${esc(title)}" required></label>
+      <label>Icon URL<input type="url" name="icon_url" value="${esc(iconURL)}" placeholder="https://example.com/icon.png"></label>
+      <label>Web UI<input type="url" name="web_ui" value="${esc(webUI)}" placeholder="http://{host}:8096/"></label>
+      <label>Network<input type="text" name="network" value="${esc(network)}" placeholder="bridge"></label>
+    </section>
+    <section class="editor-section"><h3>Resources</h3><div class="resource-limit-fields">
       <label>RAM limit (MiB; blank means no limit)<input type="number" name="memory_limit_mb" min="6" max="1048576" step="1" value="${memoryLimitMB ? esc(memoryLimitMB) : ''}" placeholder="No limit"></label>
-    </div>
-    <label>Ports, one host:container mapping per line<textarea name="ports" rows="4" placeholder="8080:80">${esc(ports)}</textarea></label>
-    <label>Volumes, one host:container mapping per line<textarea name="volumes" rows="4" placeholder="{data}/config:/config">${esc(volumes)}</textarea></label>
-    <label>Environment, one KEY=value per line<textarea name="env" rows="4" placeholder="TZ=UTC">${esc(env)}</textarea></label>
+      <label>CPU Shares<select name="cpu_shares">
+        <option value="0" ${cpuShares === '0' ? 'selected' : ''}>Docker default</option>
+        <option value="512" ${cpuShares === '512' ? 'selected' : ''}>Low (512)</option>
+        <option value="1024" ${cpuShares === '1024' ? 'selected' : ''}>Medium (1024)</option>
+        <option value="2048" ${cpuShares === '2048' ? 'selected' : ''}>High (2048)</option>
+      </select></label>
+    </div></section>
+    <section class="editor-section"><h3>Ports</h3>
+      <label>Host:Container:Protocol, one mapping per line<textarea name="ports" rows="4" placeholder="8096:8096:tcp">${esc(ports)}</textarea></label>
+    </section>
+    <section class="editor-section"><h3>Volumes</h3>
+      <div class="setting-row-list" data-row-list="volumes">${(volumeRows.length ? volumeRows : [{}]).map(renderVolumeRow).join('')}</div>
+      <button class="btn sm" type="button" data-row-add="volumes">+ Add volume</button>
+    </section>
+    <section class="editor-section"><h3>Environment Variables</h3>
+      <div class="setting-row-list" data-row-list="environment">${(envRows.length ? envRows : [{}]).map(renderEnvRow).join('')}</div>
+      <button class="btn sm" type="button" data-row-add="environment">+ Add variable</button>
+    </section>
+    <section class="editor-section"><h3>Advanced</h3>
+      <div class="setting-row-list" data-row-list="devices">${(deviceRows.length ? deviceRows : [{}]).map(renderDeviceRow).join('')}</div>
+      <button class="btn sm" type="button" data-row-add="devices">+ Add device</button>
+      <label>Container Command, one argument per line<textarea name="command" rows="3">${esc(command)}</textarea></label>
+      <label>Container Capabilities (cap-add), one per line<textarea name="cap_add" rows="3" placeholder="NET_ADMIN">${esc(capabilities)}</textarea></label>
+      <label class="checkbox-label"><input type="checkbox" name="privileged" ${privileged ? 'checked' : ''}> Privileged</label>
+      <label>Restart Policy<select name="restart_policy">
+        ${['no', 'always', 'unless-stopped', 'on-failure'].map((policy) => `<option value="${policy}" ${restartPolicy === policy ? 'selected' : ''}>${policy}</option>`).join('')}
+      </select></label>
+      <label>Container Hostname<input type="text" name="hostname" value="${esc(initial.hostname ?? app.hostname ?? '')}" placeholder="Hostname of app container"></label>
+    </section>
     ${app.installed ? '<p class="sub">Saving stops and replaces the running container. Changing volume mappings can make the new container use different files; existing data is not deleted.</p>' : ''}
     <div class="err" id="appEditError" role="status" aria-live="polite"></div>
     <div class="form-actions"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">${app.installed ? 'Save and redeploy' : 'Install app'}</button></div>
   </form>`;
   dlg.showModal();
-  $('#appEditForm').addEventListener('submit', async (e) => {
+  const form = $('#appEditForm');
+  const rowRenderers = {
+    volumes: renderVolumeRow,
+    environment: renderEnvRow,
+    devices: renderDeviceRow,
+  };
+  form.addEventListener('click', (e) => {
+    const addButton = e.target.closest('[data-row-add]');
+    if (addButton) {
+      const renderRow = rowRenderers[addButton.dataset.rowAdd];
+      const rowList = form.querySelector(`[data-row-list="${addButton.dataset.rowAdd}"]`);
+      if (renderRow && rowList) rowList.insertAdjacentHTML('beforeend', renderRow());
+      return;
+    }
+    const removeButton = e.target.closest('[data-row-remove]');
+    if (removeButton) removeButton.closest('[data-setting-row]')?.remove();
+  });
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     $('#appEditError').textContent = '';
-    const form = e.currentTarget;
     const values = Object.fromEntries(new FormData(form).entries());
+    values.privileged = form.elements.privileged.checked ? 'on' : 'off';
     let settings;
     try {
-      const cpuLimit = values.cpu_limit === '' ? 0 : Number(values.cpu_limit);
       const memoryLimitMB = values.memory_limit_mb === '' ? 0 : Number(values.memory_limit_mb);
-      if (!Number.isFinite(cpuLimit) || cpuLimit < 0 || cpuLimit > 1024 || (cpuLimit > 0 && cpuLimit < 0.01)) throw new Error('CPU limit must be 0 (unlimited) or between 0.01 and 1024 cores.');
+      const cpuShares = Number(values.cpu_shares);
       if (!Number.isSafeInteger(memoryLimitMB) || memoryLimitMB < 0 || memoryLimitMB > 1048576 || (memoryLimitMB > 0 && memoryLimitMB < 6)) throw new Error('RAM limit must be 0 (unlimited) or between 6 and 1048576 MiB.');
+      if (![0, 512, 1024, 2048].includes(cpuShares)) throw new Error('Choose a valid CPU shares preset.');
+      const volumes = [...form.querySelectorAll('[data-setting-row="volume"]')].map((row) => ({
+        host: row.querySelector('[data-volume-host]').value.trim(),
+        container: row.querySelector('[data-volume-container]').value.trim(),
+      })).filter((volume) => {
+        if (!volume.host && !volume.container) return false;
+        if (!volume.host || !volume.container) throw new Error('Each volume needs both host and container storage paths.');
+        return true;
+      });
+      const environment = [...form.querySelectorAll('[data-setting-row="environment"]')].map((row) => ({
+        key: row.querySelector('[data-env-key]').value.trim(),
+        value: row.querySelector('[data-env-value]').value,
+      })).filter((entry) => {
+        if (!entry.key && !entry.value) return false;
+        if (!entry.key) throw new Error('Each environment variable needs a key.');
+        return true;
+      });
+      const env = Object.create(null);
+      environment.forEach(({ key, value }) => {
+        if (Object.hasOwn(env, key)) throw new Error(`Environment variable "${key}" is duplicated.`);
+        env[key] = value;
+      });
+      const devices = [...form.querySelectorAll('[data-setting-row="device"]')].map((row) => ({
+        host: row.querySelector('[data-device-host]').value.trim(),
+        container: row.querySelector('[data-device-container]').value.trim(),
+        permissions: row.querySelector('[data-device-permissions]').value.trim(),
+      })).filter((device) => {
+        if (!device.host && !device.container && !device.permissions) return false;
+        if (!device.host || !device.container) throw new Error('Each device needs both host and container paths.');
+        return true;
+      });
+      values.volumes = volumes;
+      values.env = environment;
+      values.devices = devices;
       settings = {
         image: String(values.image).trim(),
-        cpu_limit: cpuLimit,
+        name: String(values.name).trim(),
+        icon_url: String(values.icon_url).trim(),
+        web_ui: String(values.web_ui).trim(),
+        network: String(values.network).trim() || 'bridge',
         memory_limit_mb: memoryLimitMB,
+        cpu_shares: cpuShares,
+        privileged: Boolean(form.elements.privileged.checked),
+        restart_policy: values.restart_policy,
+        hostname: String(values.hostname).trim(),
         ports: String(values.ports).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
           const parts = line.split(':');
-          if (parts.length !== 2 || !parts.every((part) => /^\d+$/.test(part))) throw new Error('Ports must use host:container on each line.');
-          return { host: Number(parts[0]), container: Number(parts[1]) };
+          if (parts.length < 2 || parts.length > 3 || !parts.slice(0, 2).every((part) => /^\d+$/.test(part)) || (parts[2] && !/^(tcp|udp)$/i.test(parts[2]))) throw new Error('Ports must use host:container[:tcp|udp] on each line.');
+          return { host: Number(parts[0]), container: Number(parts[1]), protocol: (parts[2] || 'tcp').toLowerCase() };
         }),
-        volumes: String(values.volumes).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
-          const split = line.indexOf(':');
-          if (split < 1 || split === line.length - 1 || line.indexOf(':', split + 1) !== -1) throw new Error('Volumes must use host:container on each line.');
-          return { host: line.slice(0, split), container: line.slice(split + 1) };
-        }),
-        env: String(values.env).split(/\r?\n/).filter((line) => line.trim() !== '').reduce((out, line) => {
-          const split = line.indexOf('=');
-          if (split < 1) throw new Error('Environment variables must use KEY=value on each line.');
-          out[line.slice(0, split).trim()] = line.slice(split + 1);
-          return out;
-        }, {}),
+        volumes,
+        env,
+        devices,
+        command: String(values.command).split(/\r?\n/).map((part) => part.trim()).filter(Boolean),
+        cap_add: String(values.cap_add).split(/\r?\n/).map((cap) => cap.trim()).filter(Boolean),
       };
-      if (!settings.image) throw new Error('Enter a container image reference.');
+      if (!settings.image || !settings.name) throw new Error('Enter a Docker image and title.');
     } catch (err) { $('#appEditError').textContent = err.message; return; }
 
-    dlg.close();
     const description = app.installed
       ? 'Nook will stop and replace the existing container. Files are preserved, but changed volume mappings can point to different folders.'
-      : 'Nook will pull this image and create a container with the selected resource limits, ports, volumes, and environment.';
-    if (app.installed && !await confirmBox(`Redeploy ${app.name}?`, description, 'Save and redeploy')) {
-      return showAppEditor(app, values);
+      : 'Nook will pull this image and create a container with the selected Docker settings.';
+    if (app.installed) {
+      const closed = new Promise((resolve) => dlg.addEventListener('close', resolve, { once: true }));
+      dlg.close();
+      await closed;
+      if (!await confirmBox(`Redeploy ${app.name}?`, description, 'Save and redeploy')) {
+        return showAppEditor(app, values);
+      }
+    } else {
+      dlg.close();
     }
     try {
       const result = await monitorAppInstall(app, app.installed, () => api('POST', `/api/apps/${encodeURIComponent(app.id)}/install`, settings));
@@ -338,8 +483,8 @@ function showAppEditor(app, initial = {}) {
     } catch (err) {
       if (dlg.open) dlg.close();
       toast(err.message);
-      if (state.view === 'store' || state.view === 'home') {
-        showAppEditor(app, values);
+      if (state.view === 'store' || state.view === 'home' || state.view === 'containers') {
+        await showAppEditor(app, values);
         $('#appEditError').textContent = err.message;
       }
     }
@@ -374,6 +519,7 @@ async function monitorAppInstall(app, wasInstalled, startInstall) {
       toast(status.warning || `${app.name} ${wasInstalled ? 'updated' : 'installed'}.`);
       if (state.view === 'store') viewStore();
       else if (state.view === 'home') go('home');
+      else if (state.view === 'containers') viewContainers();
       return status;
     }
     if (status.status === 'failed') {

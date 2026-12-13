@@ -1,1 +1,0 @@
-{"schema":1,"id":"tester","name":"Tester","description":"This internal tool is used as a desktop sandbox in our CI process to grab a screenshot of a hopefully functional endpoint","icon":"📦","image":"linuxserver/tester:version-66f677b0","ports":[{"host":3000,"container":3000}],"volumes":[],"env":{"URL":""}}

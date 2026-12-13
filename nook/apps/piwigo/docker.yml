@@ -1,0 +1,21 @@
+x-nook:
+  name: "Piwigo (LinuxServer.io)"
+  description: "A photo gallery software for the web that comes with powerful features to publish and manage your collection of pictures."
+  icon: "📦"
+services:
+  "piwigo":
+    image: "linuxserver/piwigo:16.5.0"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/gallery"
+        target: "/gallery"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

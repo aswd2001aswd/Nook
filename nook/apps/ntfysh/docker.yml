@@ -1,0 +1,25 @@
+x-nook:
+  name: "Ntfy.sh"
+  icon: "📦"
+  icon_url: "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/ntfy.png"
+  web_ui: "http://{host}:7200/"
+services:
+  "ntfysh":
+    image: "binwiederhier/ntfy:v2.8.0"
+    network_mode: "bridge"
+    ports:
+      - target: 80
+        published: 7200
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/cache"
+        target: "/var/cache/ntfy"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/etc/ntfy"
+    environment:
+      "TZ": "UTC"
+    command:
+      - "serve"
+    restart: "unless-stopped"

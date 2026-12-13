@@ -1,0 +1,22 @@
+x-nook:
+  name: "Pairdrop (LinuxServer.io)"
+  description: "A sublime alternative to AirDrop that works on all platforms. Send images, documents or text via peer to peer connection to devices in the same local network/Wi-Fi or to paired devices."
+  icon: "📦"
+services:
+  "pairdrop":
+    image: "linuxserver/pairdrop:1.11.3"
+    ports:
+      - target: 3000
+        published: 3000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "DEBUG_MODE": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "RATE_LIMIT": ""
+      "RTC_CONFIG": ""
+      "TZ": "UTC"
+      "WS_FALLBACK": ""

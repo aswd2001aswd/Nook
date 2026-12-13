@@ -1,0 +1,21 @@
+x-nook:
+  name: "Jellyseerr"
+  icon: "📦"
+  icon_url: "https://static-00.iconduck.com/assets.00/jellyseerr-icon-512x492-iwuo1nft.png"
+  web_ui: "http://{host}:5055/"
+services:
+  "jellyseerr":
+    image: "fallenbagel/jellyseerr:1.7.0"
+    network_mode: "bridge"
+    ports:
+      - target: 5055
+        published: 5055
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/app/config"
+    environment:
+      "LOG_LEVEL": "debug"
+      "TZ": "Etc/UTC"
+    restart: "unless-stopped"

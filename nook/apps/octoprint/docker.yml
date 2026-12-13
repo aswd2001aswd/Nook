@@ -1,0 +1,18 @@
+x-nook:
+  name: "OctoPrint"
+  icon: "📦"
+  icon_url: "https://github.com/walkxcode/dashboard-icons/blob/main/png/octoprint.png?raw=true"
+  web_ui: "http://{host}:1080/"
+services:
+  "octoprint":
+    image: "octoprint/octoprint:1.9.3"
+    network_mode: "bridge"
+    ports:
+      - target: 80
+        published: 1080
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/octoprint"
+        target: "/octoprint"
+    restart: "unless-stopped"

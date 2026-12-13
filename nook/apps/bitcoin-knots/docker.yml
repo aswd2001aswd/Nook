@@ -1,0 +1,22 @@
+x-nook:
+  name: "Bitcoin knots (LinuxServer.io)"
+  description: "Can be used as a desktop client for regular payments or as a full node server utility for merchants and other payment services."
+  icon: "📦"
+services:
+  "bitcoin-knots":
+    image: "linuxserver/bitcoin-knots:29.5.1"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+      - target: 8333
+        published: 8333
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

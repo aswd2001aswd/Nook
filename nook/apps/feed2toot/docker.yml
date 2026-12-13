@@ -1,0 +1,16 @@
+x-nook:
+  name: "Feed2toot"
+  description: "Automatically parses rss feeds, identifies new posts and posts them on the Mastodon social network."
+  icon: "📦"
+services:
+  "feed2toot":
+    image: "linuxserver/feed2toot:0.17.20250110"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "FEED_LIMIT": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

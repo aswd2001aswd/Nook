@@ -1,0 +1,19 @@
+x-nook:
+  name: "Babybuddy (LinuxServer.io)"
+  description: "A buddy for babies. Helps caregivers track sleep, feedings, diaper changes, tummy time and more to learn about and predict baby's needs without (as much) guess work."
+  icon: "📦"
+services:
+  "babybuddy":
+    image: "linuxserver/babybuddy:2.11.0"
+    ports:
+      - target: 8000
+        published: 8000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "CSRF_TRUSTED_ORIGINS": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,20 @@
+x-nook:
+  name: "Plex meta-manager"
+  description: "A Python 3 script that can be continuously run using YAML configuration files to update on a schedule the metadata of the movies, shows, and collections in your libraries as well as automatically build collections based on various methods all detailed in the wiki."
+  icon: "📦"
+services:
+  "plex-meta-manager":
+    image: "linuxserver/plex-meta-manager:1.21.1"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PMM_CONFIG": ""
+      "PMM_NO_MISSING": ""
+      "PMM_RUN": ""
+      "PMM_TEST": ""
+      "PMM_TIME": ""
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,23 @@
+x-nook:
+  name: "Phpmyadmin (LinuxServer.io)"
+  description: "A free software tool written in PHP, intended to handle the administration of MySQL over the Web. PhpMyAdmin supports a wide range of operations on MySQL and MariaDB."
+  icon: "📦"
+services:
+  "phpmyadmin":
+    image: "linuxserver/phpmyadmin:5.2.3"
+    ports:
+      - target: 8081
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PMA_ABSOLUTE_URI": ""
+      "PMA_ARBITRARY": ""
+      "PMA_HOST": "172.17.0.1"
+      "PMA_PASSWORD": "casaos"
+      "PMA_USER": "casaos"
+      "PUID": "1000"
+      "TZ": "UTC"

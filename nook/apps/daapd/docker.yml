@@ -1,0 +1,21 @@
+x-nook:
+  name: "Daapd"
+  description: "(iTunes) media server with support for AirPlay devices, Apple Remote (and compatibles), Chromecast, MPD and internet radio."
+  icon: "📦"
+services:
+  "daapd":
+    image: "linuxserver/daapd:28.10.20250108"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/music"
+        target: "/music"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

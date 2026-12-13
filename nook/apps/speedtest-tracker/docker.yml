@@ -1,0 +1,30 @@
+x-nook:
+  name: "Speedtest tracker (LinuxServer.io)"
+  description: "A self-hosted internet performance tracking application that runs speedtest checks against Ookla's Speedtest service."
+  icon: "📦"
+services:
+  "speedtest-tracker":
+    image: "linuxserver/speedtest-tracker:1.15.3"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "APP_KEY": ""
+      "APP_URL": ""
+      "DB_CONNECTION": ""
+      "DB_DATABASE": ""
+      "DB_HOST": ""
+      "DB_PASSWORD": ""
+      "DB_PORT": ""
+      "DB_USERNAME": ""
+      "DISPLAY_TIMEZONE": ""
+      "PGID": "1000"
+      "PRUNE_RESULTS_OLDER_THAN": ""
+      "PUID": "1000"
+      "SPEEDTEST_SCHEDULE": ""
+      "SPEEDTEST_SERVERS": ""
+      "TZ": "UTC"

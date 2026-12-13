@@ -1,1 +1,0 @@
-{"schema":1,"id":"pcsx2","name":"Pcsx2 (LinuxServer.io)","description":"An open source PS2 Emulator.","icon":"📦","image":"linuxserver/pcsx2:2.8.2","ports":[{"host":3000,"container":3000},{"host":3001,"container":3001}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC"}}

@@ -1,0 +1,20 @@
+x-nook:
+  name: "Series troxide"
+  description: "A Simple and Modern Series Tracker"
+  icon: "📦"
+services:
+  "series-troxide":
+    image: "linuxserver/series-troxide:0.5.1"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

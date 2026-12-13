@@ -1,0 +1,20 @@
+x-nook:
+  name: "Dashy"
+  icon: "📦"
+  icon_url: "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/dashy.png"
+  web_ui: "http://{host}:4000/"
+services:
+  "dashy":
+    image: "lissy93/dashy:2.1.1"
+    network_mode: "bridge"
+    ports:
+      - target: 80
+        published: 4000
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/public"
+        target: "/app/public"
+    environment:
+      "NODE_ENV": "production"
+    restart: "unless-stopped"

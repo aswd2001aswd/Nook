@@ -1,0 +1,23 @@
+x-nook:
+  name: "Diskover (LinuxServer.io)"
+  description: "An open source file system indexer that uses Elasticsearch to index and manage data across heterogeneous storage systems."
+  icon: "📦"
+services:
+  "diskover":
+    image: "linuxserver/diskover:2.3.5"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/data"
+    environment:
+      "ES_HOST": ""
+      "ES_PORT": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,1 +1,0 @@
-{"schema":1,"id":"doplarr_rs","name":"Doplarr_rs (LinuxServer.io)","description":"A Discord bot for requesting media through *arr backends, written in Rust.","icon":"📦","image":"linuxserver/doplarr_rs:4.7.0","ports":[{"host":80,"container":80}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC"}}

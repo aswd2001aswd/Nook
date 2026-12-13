@@ -1,0 +1,22 @@
+x-nook:
+  name: "Nginx (LinuxServer.io)"
+  description: "An HTTP web server, reverse proxy, content cache, load balancer, TCP/UDP proxy server, and mail proxy server."
+  icon: "📦"
+services:
+  "nginx":
+    image: "linuxserver/nginx:1.30.9"
+    ports:
+      - target: 80
+        published: 80
+      - target: 443
+        published: 443
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "NGINX_AUTORELOAD": ""
+      "NGINX_AUTORELOAD_WATCHLIST": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,30 @@
+x-nook:
+  name: "Ubooquity (LinuxServer.io)"
+  description: "A free, lightweight and easy-to-use home server for your comics and ebooks. Use it to access your files from anywhere, with a tablet, an e-reader, a phone or a computer."
+  icon: "📦"
+services:
+  "ubooquity":
+    image: "linuxserver/ubooquity:3.1.0"
+    ports:
+      - target: 2202
+        published: 2202
+      - target: 2203
+        published: 2203
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/books"
+        target: "/books"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/comics"
+        target: "/comics"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/files"
+        target: "/files"
+    environment:
+      "MAXMEM": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,40 @@
+x-nook:
+  name: "Netbox (LinuxServer.io)"
+  description: "An IP address management (IPAM) and data center infrastructure management (DCIM) tool. Initially conceived by the network engineering team at DigitalOcean, NetBox was developed specifically to address the needs of network and infrastructure engineers. It is intended to function as a domain-specific source of truth for network operations."
+  icon: "📦"
+services:
+  "netbox":
+    image: "linuxserver/netbox:4.7.7"
+    ports:
+      - target: 8000
+        published: 8000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "ALLOWED_HOST": ""
+      "BASE_PATH": ""
+      "CSRF_TRUSTED_ORIGINS": ""
+      "DB_HOST": ""
+      "DB_NAME": ""
+      "DB_PASSWORD": ""
+      "DB_PORT": ""
+      "DB_USER": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "REDIS_DB_CACHE": ""
+      "REDIS_DB_TASK": ""
+      "REDIS_HOST": ""
+      "REDIS_PASSWORD": ""
+      "REDIS_PORT": ""
+      "REDIS_USERNAME": ""
+      "REMOTE_AUTH_AUTO_CREATE_USER": ""
+      "REMOTE_AUTH_BACKEND": ""
+      "REMOTE_AUTH_DEFAULT_GROUPS": ""
+      "REMOTE_AUTH_DEFAULT_PERMISSIONS": ""
+      "REMOTE_AUTH_ENABLED": ""
+      "REMOTE_AUTH_HEADER": ""
+      "SUPERUSER_EMAIL": ""
+      "SUPERUSER_PASSWORD": ""
+      "TZ": "UTC"

@@ -1,0 +1,10 @@
+x-nook:
+  name: "Whoami"
+  description: "A tiny web page that shows request details. Handy for testing that apps install and open."
+  icon: "👋"
+services:
+  "whoami":
+    image: "traefik/whoami:latest"
+    ports:
+      - target: 80
+        published: 8081

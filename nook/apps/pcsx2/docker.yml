@@ -1,0 +1,20 @@
+x-nook:
+  name: "Pcsx2 (LinuxServer.io)"
+  description: "An open source PS2 Emulator."
+  icon: "📦"
+services:
+  "pcsx2":
+    image: "linuxserver/pcsx2:2.8.2"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

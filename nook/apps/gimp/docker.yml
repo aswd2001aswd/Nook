@@ -1,0 +1,20 @@
+x-nook:
+  name: "Gimp (LinuxServer.io)"
+  description: "A free and open-source raster graphics editor used for image manipulation (retouching) and image editing, free-form drawing, transcoding between different image file formats, and more specialized tasks. It is extensible by means of plugins, and scriptable."
+  icon: "📦"
+services:
+  "gimp":
+    image: "linuxserver/gimp:version-26b7628b"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,24 @@
+x-nook:
+  name: "Headphones"
+  description: "An automated music downloader for NZB and Torrent, written in Python. It supports SABnzbd, NZBget, Transmission, µTorrent and Blackhole."
+  icon: "📦"
+services:
+  "headphones":
+    image: "linuxserver/headphones:version-a78f38c1"
+    ports:
+      - target: 8181
+        published: 8181
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/downloads"
+        target: "/downloads"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/music"
+        target: "/music"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

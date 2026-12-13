@@ -1,0 +1,26 @@
+x-nook:
+  name: "Plex (LinuxServer.io)"
+  description: "Organizes video, music and photos from personal media libraries and streams them to smart TVs, streaming boxes and mobile devices. This container is packaged as a standalone Plex Media Server. Straightforward design and bulk actions mean getting things done faster."
+  icon: "📦"
+services:
+  "plex":
+    image: "linuxserver/plex:1.43.6"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/tv"
+        target: "/tv"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/movies"
+        target: "/movies"
+    environment:
+      "PGID": "1000"
+      "PLEX_CLAIM": ""
+      "PUID": "1000"
+      "TZ": "UTC"
+      "VERSION": ""

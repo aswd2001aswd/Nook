@@ -1,0 +1,21 @@
+x-nook:
+  name: "Pingvin Share"
+  icon: "📦"
+  icon_url: "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/pingvin.png"
+  web_ui: "http://{host}:3000/"
+services:
+  "pingvin-share":
+    image: "stonith404/pingvin-share:v0.21.3"
+    network_mode: "bridge"
+    ports:
+      - target: 3000
+        published: 3000
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/opt/app/backend/data"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/images"
+        target: "/opt/app/frontend/public/img"
+    restart: "unless-stopped"

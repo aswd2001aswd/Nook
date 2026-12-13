@@ -1,0 +1,27 @@
+x-nook:
+  name: "AdGuard Home"
+  icon: "📦"
+  icon_url: "https://github.com/walkxcode/dashboard-icons/blob/main/png/adguard-home.png?raw=true"
+  web_ui: "http://{host}:8080/"
+services:
+  "adguard-home":
+    image: "adguard/adguardhome:v0.107.43"
+    network_mode: "bridge"
+    ports:
+      - target: 53
+        published: 53
+        protocol: "tcp"
+      - target: 53
+        published: 53
+        protocol: "udp"
+      - target: 80
+        published: 8080
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data/work"
+        target: "/opt/adguardhome/work"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data/conf"
+        target: "/opt/adguardhome/conf"
+    restart: "unless-stopped"

@@ -1,0 +1,27 @@
+x-nook:
+  name: "Duplicati (LinuxServer.io)"
+  description: "A backup client that securely stores encrypted, incremental, compressed backups on local storage, cloud storage services and remote file servers. It works with standard protocols like FTP, SSH, WebDAV as well as popular services like Microsoft OneDrive, Amazon S3, Google Drive, box. Com, Mega, B2, and many others."
+  icon: "📦"
+services:
+  "duplicati":
+    image: "linuxserver/duplicati:2.4.1"
+    ports:
+      - target: 8200
+        published: 8200
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/backups"
+        target: "/backups"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/source"
+        target: "/source"
+    environment:
+      "CLI_ARGS": ""
+      "DUPLICATI__WEBSERVICE_PASSWORD": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "SETTINGS_ENCRYPTION_KEY": ""
+      "TZ": "UTC"

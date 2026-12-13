@@ -1,1 +1,0 @@
-{"schema":1,"id":"synclounge","name":"Synclounge (LinuxServer.io)","description":"A third party tool that allows you to watch Plex in sync with your friends/family, wherever you are.","icon":"📦","image":"linuxserver/synclounge:5.2.35","ports":[{"host":8088,"container":8088}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"AUTH_LIST":""}}

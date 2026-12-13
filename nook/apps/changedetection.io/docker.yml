@@ -1,0 +1,20 @@
+x-nook:
+  name: "Changedetection. Io (LinuxServer.io)"
+  description: "Provides free, open-source web page monitoring, notification and change detection."
+  icon: "📦"
+services:
+  "changedetection.io":
+    image: "linuxserver/changedetection.io:0.71.2"
+    ports:
+      - target: 5000
+        published: 5000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "BASE_URL": ""
+      "PGID": "1000"
+      "PLAYWRIGHT_DRIVER_URL": ""
+      "PUID": "1000"
+      "TZ": "UTC"

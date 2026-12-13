@@ -1,0 +1,20 @@
+x-nook:
+  name: "Darktable (LinuxServer.io)"
+  description: "An open source photography workflow application and raw developer. A virtual lighttable and darkroom for photographers. It manages your digital negatives in a database, lets you view them through a zoomable lighttable and enables you to develop raw images and enhance them."
+  icon: "📦"
+services:
+  "darktable":
+    image: "linuxserver/darktable:25.6.2"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,24 @@
+x-nook:
+  name: "Mullvad browser (LinuxServer.io)"
+  description: "The Mullvad Browser is a privacy-focused web browser developed in a collaboration between Mullvad VPN and the Tor Project. It’s designed to minimize tracking and fingerprinting. You could say it’s a Tor Browser to use without the Tor Network. Instead, you can use it with a trustworthy VPN."
+  icon: "📦"
+services:
+  "mullvad-browser":
+    image: "linuxserver/mullvad-browser:16.0.4"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config-Downloads"
+        target: "/config/Downloads"
+    environment:
+      "LOCAL_NET": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

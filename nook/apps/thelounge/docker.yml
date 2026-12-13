@@ -1,0 +1,18 @@
+x-nook:
+  name: "Thelounge (LinuxServer.io)"
+  description: "(a fork of shoutIRC) is a web IRC client that you host on your own server."
+  icon: "📦"
+services:
+  "thelounge":
+    image: "linuxserver/thelounge:4.5.2"
+    ports:
+      - target: 9000
+        published: 9000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

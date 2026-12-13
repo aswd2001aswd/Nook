@@ -1,0 +1,20 @@
+x-nook:
+  name: "Cura (LinuxServer.io)"
+  description: "Free, easy-to-use 3D printing software trusted by millions of users. Fine-tune your 3D model with 400+ settings for the best slicing and printing results."
+  icon: "📦"
+services:
+  "cura":
+    image: "linuxserver/cura:5.14.1"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

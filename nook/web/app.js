@@ -153,7 +153,25 @@ async function viewHome() {
     try {
       const list = await api('GET', '/api/containers?resources=1');
       list.sort((a, b) => (b.state === 'running') - (a.state === 'running'));
-      $('#tiles').innerHTML = `<div class="tiles">${filesTile}${list.map(tile).join('')}</div>`
+      const seenStacks = new Set();
+      const tiles = list.map((container) => {
+        const app = state.apps.find((item) => item.id === container.app)
+          || state.apps.find((item) => item.stack && item.compose_project === container.compose_project);
+        if (!app?.stack) return tile(container);
+        if (seenStacks.has(app.id)) return '';
+        seenStacks.add(app.id);
+        const services = list.filter((item) => item.compose_project === app.compose_project);
+        const running = services.filter((item) => item.state === 'running').length;
+        return tile({
+          ...container,
+          stack_app: app,
+          stack_running: running,
+          stack_services: services.length,
+          state: running ? 'running' : 'exited',
+          status: `${running} of ${services.length} services running`,
+        });
+      });
+      $('#tiles').innerHTML = `<div class="tiles">${filesTile}${tiles.join('')}</div>`
         + (list.length ? '' : `<div class="empty app-empty"><b>No other apps yet.</b><br>Browse the App store to install your first service.</div>`);
     } catch (e) {
       $('#tiles').innerHTML = `<div class="tiles">${filesTile}</div><div class="empty app-empty"><b>Docker isn't reachable.</b><br>${esc(e.message)}</div>`;
@@ -200,7 +218,9 @@ function renderNetworkGraph(rx, tx) {
 }
 
 function tile(c) {
-  const app = state.apps.find((item) => item.id === c.app);
+  const app = c.stack_app || state.apps.find((item) => item.id === c.app)
+    || state.apps.find((item) => item.stack && item.compose_project === c.compose_project);
+  const isStack = Boolean(app?.stack);
   const displayName = app?.name || c.name;
   const ports = c.ports || [];
   const resources = c.resources;
@@ -216,7 +236,7 @@ function tile(c) {
     ? `<img class="app-icon" src="${esc(app.icon_url)}" alt="">`
     : `<span class="app-icon">${esc(app?.icon || '📦')}</span>`;
   const contents = `<div class="app-tile-top">${icon}<i class="dot ${esc(c.state)}"></i></div>
-    <span class="nm">${esc(displayName)}</span><span class="sub">${esc(c.image)}</span>${monitor}
+    <span class="nm">${esc(displayName)}</span><span class="sub">${esc(isStack ? `${c.stack_services || app.service_count} services · Compose stack` : c.image)}</span>${isStack ? '' : monitor}
     <span class="st"><i class="dot ${esc(c.state)}"></i>${esc(c.state === 'running' && ports.length ? 'Open on port ' + ports[0] : c.status)}</span>`;
   const webURL = app?.web_ui
     ? app.web_ui.replaceAll('{host}', location.hostname)
@@ -224,10 +244,12 @@ function tile(c) {
   const link = c.state === 'running' && webURL
     ? `<a class="app-tile-link" href="${esc(webURL)}" target="_blank" rel="noopener">${contents}</a>`
     : `<div class="app-tile-link">${contents}</div>`;
-  const actions = `<div class="app-tile-actions">${app ? `<button class="btn sm" type="button" data-act="home-appedit" data-id="${esc(app.id)}">Edit</button>` : ''}
+  const actions = `<div class="app-tile-actions">${isStack
+    ? `<button class="btn sm" type="button" data-act="stack-start" data-id="${esc(app.id)}">Start stack</button> <button class="btn sm" type="button" data-act="stack-stop" data-id="${esc(app.id)}">Stop stack</button> <button class="btn sm" type="button" data-act="stack-restart" data-id="${esc(app.id)}">Restart stack</button>`
+    : `${app ? `<button class="btn sm" type="button" data-act="home-appedit" data-id="${esc(app.id)}">Edit</button>` : ''}
     ${c.state === 'running'
       ? `<button class="btn sm" type="button" data-act="home-appstop" data-id="${esc(c.id)}">Stop</button> <button class="btn sm" type="button" data-act="home-apprestart" data-id="${esc(c.id)}">Restart</button>`
-      : `<button class="btn sm" type="button" data-act="home-appstart" data-id="${esc(c.id)}">Start</button>`}</div>`;
+      : `<button class="btn sm" type="button" data-act="home-appstart" data-id="${esc(c.id)}">Start</button>`}`}</div>`;
   return `<article class="tile app-tile">${link}${actions}</article>`;
 }
 
@@ -241,16 +263,20 @@ async function viewContainers() {
     ]);
     state.apps = apps;
     $('#list').innerHTML = list.length ? `<div class="scroll"><table><thead><tr><th>Name</th><th>Image</th><th>Status</th><th></th></tr></thead><tbody>${list.map((c) => {
-      const app = apps.find((item) => item.id === c.app);
+      const app = apps.find((item) => item.id === c.app)
+        || apps.find((item) => item.stack && item.compose_project === c.compose_project);
       return `<tr><td><b>${esc(app?.name || c.name)}</b>${app && app.name !== c.name ? `<div class="sub">${esc(c.name)}</div>` : ''}</td><td class="sub">${esc(c.image)}</td>
       <td><i class="dot ${esc(c.state)}"></i> ${esc(c.status)}</td>
       <td class="act">
-        ${app ? `<button class="btn sm" data-act="appedit" data-id="${esc(app.id)}">Edit resources</button> ` : ''}
-        ${c.state === 'running'
+        ${app?.stack
+          ? `<button class="btn sm" data-act="stack-start" data-id="${esc(app.id)}">Start stack</button> <button class="btn sm" data-act="stack-stop" data-id="${esc(app.id)}">Stop stack</button> <button class="btn sm" data-act="stack-restart" data-id="${esc(app.id)}">Restart stack</button> `
+          : `${app ? `<button class="btn sm" data-act="appedit" data-id="${esc(app.id)}">Edit resources</button> ` : ''}${c.state === 'running'
           ? `<button class="btn sm" data-act="cstop" data-id="${esc(c.id)}">Stop</button> <button class="btn sm" data-act="crestart" data-id="${esc(c.id)}">Restart</button>`
-          : `<button class="btn sm" data-act="cstart" data-id="${esc(c.id)}">Start</button>`}
+          : `<button class="btn sm" data-act="cstart" data-id="${esc(c.id)}">Start</button>`}`}
         <button class="btn sm" data-act="clogs" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Logs</button>
-        <button class="btn sm danger" data-act="cremove" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Remove</button>
+        ${app?.stack
+          ? `<button class="btn sm danger" data-act="stack-remove" data-id="${esc(app.id)}" data-name="${esc(app.name)}">Remove stack</button>`
+          : `<button class="btn sm danger" data-act="cremove" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Remove</button>`}
       </td></tr>`;
     }).join('')}</tbody></table></div>`
       : `<div class="empty"><b>No containers.</b><br>Apps you install from the App store show up here.</div>`;
@@ -269,26 +295,61 @@ async function showLogs(id, name) {
 
 /* ---------- store ---------- */
 async function viewStore() {
-  main().innerHTML = `<div class="head"><h1>App store</h1><span class="sub">One click installs an app and keeps it running. App data is stored in Files / Data.</span></div>
+  main().innerHTML = `<div class="head"><h1>App store</h1><span class="sub">Add ZIP app lists to browse and install containers or Compose stacks. App data is stored in Files / Data.</span></div>
+    <div class="notice"><b>Only add app lists you trust.</b> Installing an app runs its Docker Compose configuration on this server. Removing a list removes its listings only; installed containers and app data are left untouched.</div>
+    <form id="appSourceForm" class="form-card">
+      <label>App list ZIP URL<input type="url" name="url" placeholder="https://casaos-appstore.paodayag.dev/linuxserver.zip" required></label>
+      <button class="btn primary" type="submit">Add app list</button>
+    </form>
+    <section class="app-sources"><h2>App lists</h2><div id="appSourceList"></div></section>
     <div class="store-search-row"><input id="storeSearch" type="search" placeholder="Search apps by name or description" aria-label="Search apps"><span id="storeCount" class="sub" aria-live="polite"></span></div>
     <div id="cards"></div>`;
   try {
-    const apps = await api('GET', '/api/apps');
+    const [apps, sources] = await Promise.all([
+      api('GET', '/api/apps'),
+      api('GET', '/api/app-sources'),
+    ]);
     state.apps = apps;
+    const availableApps = apps.filter((app) => app.available !== false);
+    $('#appSourceList').innerHTML = sources.length ? `<div class="app-source-list">${sources.map((source) => `<div class="app-source-row">
+      <div><b>${esc(source.name)}</b><div class="sub">${esc(source.url)} · ${source.app_count} apps</div></div>
+      <button class="btn sm danger" type="button" data-act="source-remove" data-id="${esc(source.id)}" data-name="${esc(source.name)}">Remove</button>
+    </div>`).join('')}</div>` : `<div class="empty">No app lists added yet.</div>`;
     const renderCards = () => {
       const query = $('#storeSearch').value.trim().toLowerCase();
-      const filtered = apps.filter((app) => [app.name, app.description, app.id, app.image]
+      const filtered = availableApps.filter((app) => [app.name, app.description, app.id, app.image, app.source_name]
         .some((value) => String(value || '').toLowerCase().includes(query)));
       $('#storeCount').textContent = query
-        ? `${filtered.length} of ${apps.length} apps`
-        : `${apps.length} apps`;
+        ? `${filtered.length} of ${availableApps.length} apps`
+        : `${availableApps.length} apps`;
       $('#cards').innerHTML = filtered.length ? `<div class="cards">${filtered.map((a) => `<div class="card">
         <div class="ic" aria-hidden="true">${a.icon_url ? `<img src="${esc(a.icon_url)}" alt="">` : esc(a.icon || '📦')}</div><h3>${esc(a.name)}</h3>
-        <button class="btn ${a.installed ? '' : 'primary'}" data-act="appedit" data-id="${esc(a.id)}">${a.installed ? 'Edit install' : `Customize & install ${esc(a.name)}`}</button>
+        ${a.source_name ? `<p class="sub">From ${esc(a.source_name)}</p>` : ''}
+        ${a.stack ? `<p class="sub">${a.service_count} services · Docker Compose stack</p>
+          <button class="btn ${a.installed ? '' : 'primary'}" data-act="stack-install" data-id="${esc(a.id)}">${a.installed ? 'Update stack' : `Install stack`}</button>
+          ${a.installed ? `<button class="btn sm danger" data-act="stack-remove" data-id="${esc(a.id)}" data-name="${esc(a.name)}">Remove stack</button>` : ''}`
+          : `<button class="btn ${a.installed ? '' : 'primary'}" data-act="appedit" data-id="${esc(a.id)}">${a.installed ? 'Edit install' : `Customize & install ${esc(a.name)}`}</button>`}
       </div>`).join('')}</div>`
-        : `<div class="empty"><b>No matching apps.</b><br>Try a different search.</div>`;
+        : `<div class="empty"><b>${availableApps.length ? 'No matching apps.' : 'No apps in the store yet.'}</b><br>${availableApps.length ? 'Try a different search.' : 'Add an app list above to browse available apps.'}</div>`;
     };
     $('#storeSearch').addEventListener('input', renderCards);
+    $('#appSourceForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      button.textContent = 'Importing app list…';
+      try {
+        const source = await api('POST', '/api/app-sources', { url: form.elements.url.value.trim() });
+        const skipped = source.skipped_count ? `; skipped ${source.skipped_count} unsupported apps` : '';
+        toast(`Added ${source.name}: ${source.app_count} apps${skipped}.`);
+        await viewStore();
+      } catch (error) {
+        toast(error.message);
+        button.disabled = false;
+        button.textContent = 'Add app list';
+      }
+    });
     renderCards();
   } catch (e) { showError(e); }
 }
@@ -1045,7 +1106,26 @@ document.addEventListener('click', async (e) => {
         toast('App started.');
         return go('home');
       }
+      case 'stack-start': case 'stack-stop': case 'stack-restart': {
+        el.disabled = true;
+        const action = d.act.slice('stack-'.length);
+        await api('POST', `/api/apps/${encodeURIComponent(d.id)}/stack/${action}`);
+        const app = state.apps.find((item) => item.id === d.id);
+        toast(`${app?.name || d.id} stack ${action === 'start' ? 'started' : action === 'stop' ? 'stopped' : 'restarted'}.`);
+        return go(state.view);
+      }
       case 'clogs': return showLogs(d.id, d.name);
+      case 'source-remove':
+        if (await confirmBox(
+          `Remove ${d.name} app list?`,
+          'Its apps will disappear from the store. Installed containers, Compose stacks, and app data will not be removed.',
+          'Remove app list',
+        )) {
+          await api('DELETE', `/api/app-sources/${encodeURIComponent(d.id)}`);
+          toast(`${d.name} app list removed.`);
+          return viewStore();
+        }
+        return;
       case 'appedit': case 'home-appedit': {
         const app = state.apps.find((item) => item.id === d.id);
         if (!app) { toast('App details are no longer available. Refresh the page.'); return; }
@@ -1054,6 +1134,29 @@ document.addEventListener('click', async (e) => {
       case 'cremove':
         if (await confirmBox(`Remove ${d.name}?`, 'The container is deleted. Data stored in its app folder is kept.', 'Remove')) {
           await api('DELETE', `/api/containers/${encodeURIComponent(d.id)}`); toast(`${d.name} removed.`); viewContainers();
+        }
+        return;
+      case 'stack-install': {
+        const app = state.apps.find((item) => item.id === d.id);
+        if (!app?.stack) { toast('Stack details are no longer available. Refresh the page.'); return; }
+        if (app.installed && !await confirmBox(
+          `Update ${app.name} stack?`,
+          'Nook will update the Compose project and remove orphaned services. App files and named volumes are kept.',
+          'Update stack',
+        )) return;
+        const result = await monitorAppInstall(app, app.installed, () => api('POST', `/api/apps/${encodeURIComponent(app.id)}/install`));
+        if (result.status === 'failed') toast(result.error || 'Stack installation failed.');
+        return;
+      }
+      case 'stack-remove':
+        if (await confirmBox(
+          `Remove ${d.name} stack?`,
+          'Compose removes the stack containers and networks. App files and named volumes are kept.',
+          'Remove stack',
+        )) {
+          await api('DELETE', `/api/apps/${encodeURIComponent(d.id)}/stack`);
+          toast(`${d.name} stack removed.`);
+          return go(state.view);
         }
         return;
       case 'install':

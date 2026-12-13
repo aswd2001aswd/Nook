@@ -1,0 +1,21 @@
+x-nook:
+  name: "Opera (LinuxServer.io)"
+  description: "A multi-platform web browser developed by its namesake company Opera. The browser is based on Chromium, but distinguishes itself from other Chromium-based browsers (Chrome, Edge, etc. ) through its user interface and other features."
+  icon: "📦"
+services:
+  "opera":
+    image: "linuxserver/opera:142.0.6098"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "OPERA_CLI": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,36 @@
+x-nook:
+  name: "Jellyfin"
+  description: "A Free Software Media System for managing and streaming your media."
+  icon: "🎬"
+  icon_url: "https://cdn.jsdelivr.net/gh/IceWhaleTech/CasaOS-AppStore@main/Apps/Jellyfin/icon.png"
+  web_ui: "http://{host}:8096/"
+services:
+  "jellyfin":
+    image: "linuxserver/jellyfin:latest"
+    network_mode: "bridge"
+    ports:
+      - target: 7359
+        published: 7359
+        protocol: "tcp"
+      - target: 8096
+        published: 8096
+        protocol: "tcp"
+      - target: 8920
+        published: 8920
+        protocol: "tcp"
+      - target: 1900
+        published: 1900
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "/DATA/Media"
+        target: "/Media"
+      - type: bind
+        source: "/DATA/AppData/Jellyfin/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "Etc/UTC"
+    cpu_shares: 1024
+    restart: "always"

@@ -1,0 +1,34 @@
+x-nook:
+  name: "Gluetun"
+  icon: "📦"
+  icon_url: "https://github.com/walkxcode/dashboard-icons/blob/main/png/gluetun.png?raw=true"
+services:
+  "gluetun":
+    image: "qmcgaw/gluetun:v3.37.0"
+    network_mode: "bridge"
+    ports:
+      - target: 8888
+        published: 8888
+        protocol: "tcp"
+      - target: 8388
+        published: 8388
+        protocol: "tcp"
+      - target: 8388
+        published: 8388
+        protocol: "udp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/gluetun"
+    environment:
+      "OPENVPN_PASSWORD": ""
+      "OPENVPN_USER": ""
+      "TZ": "Etc/UTC"
+      "UPDATER_PERIOD": ""
+      "VPN_SERVICE_PROVIDER": "custom"
+      "VPN_TYPE": "openvpn"
+    devices:
+      - "/dev/net/tun:/dev/net/tun:rwm"
+    restart: "unless-stopped"
+    cap_add:
+      - "NET_ADMIN"

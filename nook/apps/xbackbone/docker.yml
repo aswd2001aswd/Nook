@@ -1,0 +1,20 @@
+x-nook:
+  name: "Xbackbone (LinuxServer.io)"
+  description: "A simple, self-hosted, lightweight PHP file manager that support the instant sharing tool ShareX and *NIX systems. It supports uploading and displaying images, GIF, video, code, formatted text, and file downloading and uploading. Also have a web UI with multi user management, past uploads history and search support."
+  icon: "📦"
+services:
+  "xbackbone":
+    image: "linuxserver/xbackbone:3.8.2"
+    ports:
+      - target: 80
+        published: 80
+      - target: 443
+        published: 443
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

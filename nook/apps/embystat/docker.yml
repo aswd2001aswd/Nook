@@ -1,0 +1,18 @@
+x-nook:
+  name: "Embystat"
+  description: "A personal web server that can calculate all kinds of statistics from your (local) Emby server. Just install this on your server and let him calculate all kinds of fun stuff."
+  icon: "📦"
+services:
+  "embystat":
+    image: "linuxserver/embystat:0.2.0"
+    ports:
+      - target: 6555
+        published: 6555
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

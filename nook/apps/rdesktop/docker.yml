@@ -1,0 +1,21 @@
+x-nook:
+  name: "Rdesktop"
+  description: "Containers containing full desktop environments in many popular flavors for Alpine, Ubuntu, Arch, and Fedora accessible via RDP."
+  icon: "📦"
+services:
+  "rdesktop":
+    image: "linuxserver/rdesktop:arch-kde-version-arch-2025-01-10"
+    ports:
+      - target: 3389
+        published: 3389
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/var-run-docker.sock"
+        target: "/var/run/docker.sock"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

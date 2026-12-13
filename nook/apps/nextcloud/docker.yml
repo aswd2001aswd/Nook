@@ -1,0 +1,23 @@
+x-nook:
+  name: "Nextcloud (LinuxServer.io)"
+  description: "Gives you access to all your files wherever you are. Where are your photos and documents. With Nextcloud you pick a server of your choice, at home, in a data center or at a provider. And that is where your files will be. Nextcloud runs on that server, protecting your data and giving you access from your desktop or mobile devices. Through Nextcloud you also access, sync and share your existing data on that FTP drive at the office, a Dropbox or a NAS you have at home."
+  icon: "📦"
+services:
+  "nextcloud":
+    image: "linuxserver/nextcloud:35.0.4"
+    ports:
+      - target: 443
+        published: 443
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/data"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,22 @@
+x-nook:
+  name: "Apprise api (LinuxServer.io)"
+  description: "Takes advantage of Apprise through your network with a user-friendly API. * Send notifications to more than 100 services. * An incredibly lightweight gateway to Apprise. * A production ready micro-service at your disposal. * A Simple Website to verify and test your configuration with. Apprise API was designed to easily fit into existing (and new) eco-systems that are looking for a simple notification solution."
+  icon: "📦"
+services:
+  "apprise-api":
+    image: "linuxserver/apprise-api:2.4.0"
+    ports:
+      - target: 8000
+        published: 8000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/attachments"
+        target: "/attachments"
+    environment:
+      "APPRISE_ATTACH_SIZE": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

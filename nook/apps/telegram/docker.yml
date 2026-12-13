@@ -1,0 +1,20 @@
+x-nook:
+  name: "Telegram (LinuxServer.io)"
+  description: "A cloud-based mobile and desktop messaging app."
+  icon: "📦"
+services:
+  "telegram":
+    image: "linuxserver/telegram:7.5.2"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

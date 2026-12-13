@@ -1,0 +1,25 @@
+x-nook:
+  name: "Piper (LinuxServer.io)"
+  description: "A fast, local neural text to speech system that sounds great and is optimized for the Raspberry Pi 4. This container provides a Wyoming protocol server for Piper."
+  icon: "📦"
+services:
+  "piper":
+    image: "linuxserver/piper:2.5.5"
+    ports:
+      - target: 10200
+        published: 10200
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "LOCAL_ONLY": ""
+      "NO_STREAMING": ""
+      "PGID": "1000"
+      "PIPER_LENGTH": ""
+      "PIPER_NOISE": ""
+      "PIPER_NOISEW": ""
+      "PIPER_SPEAKER": ""
+      "PIPER_VOICE": ""
+      "PUID": "1000"
+      "TZ": "UTC"

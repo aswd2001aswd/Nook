@@ -2,9 +2,14 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,30 +20,40 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"gopkg.in/yaml.v3"
 )
 
-// App is a store entry. The format is versioned so it can grow without breaking old files.
+// App is a store entry loaded from a Compose file.
 type App struct {
-	Schema        int               `json:"schema"`
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	Description   string            `json:"description"`
-	Icon          string            `json:"icon"`
-	IconURL       string            `json:"icon_url,omitempty"`
-	WebUI         string            `json:"web_ui,omitempty"`
-	Image         string            `json:"image"`
-	Network       string            `json:"network,omitempty"`
-	Ports         []PortMap         `json:"ports"`
-	Volumes       []VolumeMap       `json:"volumes"`
-	Env           map[string]string `json:"env"`
-	Devices       []DeviceMap       `json:"devices,omitempty"`
-	Command       []string          `json:"command,omitempty"`
-	Privileged    bool              `json:"privileged,omitempty"`
-	CPUShares     int64             `json:"cpu_shares,omitempty"`
-	MemoryLimitMB int64             `json:"memory_limit_mb"`
-	RestartPolicy string            `json:"restart_policy,omitempty"`
-	Capabilities  []string          `json:"cap_add,omitempty"`
-	Hostname      string            `json:"hostname,omitempty"`
+	Schema         int               `json:"schema"`
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Description    string            `json:"description"`
+	Icon           string            `json:"icon"`
+	IconURL        string            `json:"icon_url,omitempty"`
+	WebUI          string            `json:"web_ui,omitempty"`
+	Image          string            `json:"image"`
+	Network        string            `json:"network,omitempty"`
+	Ports          []PortMap         `json:"ports"`
+	Volumes        []VolumeMap       `json:"volumes"`
+	Env            map[string]string `json:"env"`
+	Devices        []DeviceMap       `json:"devices,omitempty"`
+	Command        []string          `json:"command,omitempty"`
+	Privileged     bool              `json:"privileged,omitempty"`
+	CPUShares      int64             `json:"cpu_shares,omitempty"`
+	MemoryLimitMB  int64             `json:"memory_limit_mb"`
+	RestartPolicy  string            `json:"restart_policy,omitempty"`
+	Capabilities   []string          `json:"cap_add,omitempty"`
+	Hostname       string            `json:"hostname,omitempty"`
+	Stack          bool              `json:"stack,omitempty"`
+	ServiceCount   int               `json:"service_count,omitempty"`
+	ComposeProject string            `json:"compose_project,omitempty"`
+	SourceID       string            `json:"source_id,omitempty"`
+	SourceName     string            `json:"source_name,omitempty"`
+	Available      bool              `json:"available"`
+	composeFile    []byte
+	composeDir     string
 }
 
 type PortMap struct {
@@ -78,15 +93,18 @@ type AppSettings struct {
 }
 
 type Apps struct {
-	cfg    Config
-	docker *Docker
-	mu     sync.Mutex
-	jobsMu sync.RWMutex
-	jobs   map[string]*appInstallJob
+	cfg         Config
+	docker      *Docker
+	mu          sync.Mutex
+	sourcesMu   sync.RWMutex
+	jobsMu      sync.RWMutex
+	jobs        map[string]*appInstallJob
+	run         func(context.Context, string, string, ...string) (string, error)
+	fetchSource func(context.Context, *url.URL) ([]byte, error)
 }
 
 func newApps(cfg Config, d *Docker) *Apps {
-	return &Apps{cfg: cfg, docker: d, jobs: map[string]*appInstallJob{}}
+	return &Apps{cfg: cfg, docker: d, jobs: map[string]*appInstallJob{}, run: runProgram}
 }
 
 type appInstallJob struct {
@@ -193,35 +211,242 @@ func appDataFolderName(name string) (string, error) {
 	return name, nil
 }
 
-func (a *Apps) catalog() []App {
-	byID := map[string]App{}
-	load := func(name string, b []byte) {
-		var app App
-		if err := json.Unmarshal(b, &app); err != nil || !idRe.MatchString(app.ID) || app.Image == "" {
-			return
-		}
-		byID[app.ID] = app
+type appComposeFile struct {
+	Nook     appComposeMetadata   `yaml:"x-nook"`
+	Services map[string]yaml.Node `yaml:"services"`
+}
+
+type appComposeMetadata struct {
+	ID            string `yaml:"id"`
+	Name          string `yaml:"name"`
+	Description   string `yaml:"description"`
+	Icon          string `yaml:"icon"`
+	IconURL       string `yaml:"icon_url"`
+	WebUI         string `yaml:"web_ui"`
+	MemoryLimitMB int64  `yaml:"memory_limit_mb"`
+}
+
+type appComposeService struct {
+	Image        string             `yaml:"image"`
+	Network      string             `yaml:"network_mode"`
+	Ports        []appComposePort   `yaml:"ports"`
+	Volumes      []appComposeVolume `yaml:"volumes"`
+	Environment  map[string]string  `yaml:"environment"`
+	Devices      []string           `yaml:"devices"`
+	Command      []string           `yaml:"command"`
+	Privileged   bool               `yaml:"privileged"`
+	CPUShares    int64              `yaml:"cpu_shares"`
+	Restart      string             `yaml:"restart"`
+	Capabilities []string           `yaml:"cap_add"`
+	Hostname     string             `yaml:"hostname"`
+}
+
+type appComposePort struct {
+	Target    int    `yaml:"target"`
+	Published int    `yaml:"published"`
+	Protocol  string `yaml:"protocol"`
+}
+
+type appComposeVolume struct {
+	Type   string `yaml:"type"`
+	Source string `yaml:"source"`
+	Target string `yaml:"target"`
+}
+
+func parseAppCompose(data []byte, directoryID string) (App, error) {
+	var file appComposeFile
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(&file); err != nil {
+		return App{}, fmt.Errorf("decode Compose YAML: %w", err)
 	}
-	entries, _ := builtinApps.ReadDir("apps")
-	for _, e := range entries {
-		if b, err := builtinApps.ReadFile("apps/" + e.Name()); err == nil {
-			load(e.Name(), b)
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err == nil {
+			return App{}, errors.New("Compose file must contain one YAML document")
+		}
+		return App{}, fmt.Errorf("decode Compose YAML: %w", err)
+	}
+	if len(file.Services) == 0 {
+		return App{}, errors.New("Compose file must define at least one service")
+	}
+	id := file.Nook.ID
+	if id == "" {
+		id = directoryID
+	}
+	if id == "" && len(file.Services) == 1 {
+		for serviceID := range file.Services {
+			id = serviceID
 		}
 	}
-	if a.cfg.AppsDir != "" {
-		files, _ := filepath.Glob(filepath.Join(a.cfg.AppsDir, "*.json"))
-		for _, f := range files {
-			if b, err := os.ReadFile(f); err == nil {
-				load(f, b)
+	if !idRe.MatchString(id) || directoryID != "" && id != directoryID {
+		return App{}, errors.New("Compose app must have a valid ID matching its folder name")
+	}
+	serviceIDs := make([]string, 0, len(file.Services))
+	for serviceID := range file.Services {
+		if !idRe.MatchString(serviceID) {
+			return App{}, fmt.Errorf("Compose service %q has an invalid name", serviceID)
+		}
+		serviceIDs = append(serviceIDs, serviceID)
+	}
+	sort.Strings(serviceIDs)
+	stack := len(serviceIDs) > 1
+	var service appComposeService
+	var firstImage string
+	for index, serviceID := range serviceIDs {
+		node := file.Services[serviceID]
+		var details struct {
+			Image string `yaml:"image"`
+			Build any    `yaml:"build"`
+		}
+		if err := node.Decode(&details); err != nil {
+			return App{}, fmt.Errorf("decode Compose service %q: %w", serviceID, err)
+		}
+		if details.Image == "" && details.Build == nil {
+			return App{}, fmt.Errorf("Compose service %q must define image or build", serviceID)
+		}
+		if details.Build != nil {
+			stack = true
+		}
+		if index == 0 {
+			firstImage = details.Image
+		}
+		if len(serviceIDs) == 1 {
+			if details.Image == "" {
+				stack = true
+				continue
+			}
+			if err := node.Decode(&service); err != nil {
+				return App{}, fmt.Errorf("decode Compose service %q: %w", serviceID, err)
 			}
 		}
+	}
+	if stack && firstImage == "" {
+		firstImage = "Compose stack"
+	}
+	app := App{
+		Schema: 1, ID: id, Name: file.Nook.Name, Description: file.Nook.Description,
+		Icon: file.Nook.Icon, IconURL: file.Nook.IconURL, WebUI: file.Nook.WebUI,
+		Image: firstImage, Network: service.Network, Env: service.Environment,
+		Command: service.Command, Privileged: service.Privileged, CPUShares: service.CPUShares,
+		MemoryLimitMB: file.Nook.MemoryLimitMB, RestartPolicy: service.Restart,
+		Capabilities: service.Capabilities, Hostname: service.Hostname,
+		Ports: []PortMap{}, Volumes: []VolumeMap{}, Devices: []DeviceMap{},
+	}
+	if stack {
+		app.Stack = true
+		app.ServiceCount = len(serviceIDs)
+		app.ComposeProject = appComposeProject(id)
+		app.composeFile = append([]byte(nil), data...)
+	}
+	if app.Name == "" {
+		app.Name = id
+	}
+	if app.Icon == "" {
+		app.Icon = "📦"
+	}
+	if _, err := appDataFolderName(app.Name); err != nil {
+		return App{}, err
+	}
+	if err := validateAppURL(app.IconURL); err != nil {
+		return App{}, err
+	}
+	if err := validateAppURL(app.WebUI); err != nil {
+		return App{}, err
+	}
+	if app.Env == nil {
+		app.Env = map[string]string{}
+	}
+	for _, port := range service.Ports {
+		app.Ports = append(app.Ports, PortMap{
+			Host: port.Published, Container: port.Target, Protocol: port.Protocol,
+		})
+	}
+	for _, volume := range service.Volumes {
+		if volume.Type != "bind" {
+			return App{}, fmt.Errorf("volume %q must use bind type", volume.Target)
+		}
+		source := strings.Replace(volume.Source, "${NOOK_APP_DATA:-./data}", "{data}", 1)
+		app.Volumes = append(app.Volumes, VolumeMap{Host: source, Container: volume.Target})
+	}
+	for _, device := range service.Devices {
+		parts := strings.SplitN(device, ":", 3)
+		if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
+			return App{}, fmt.Errorf("device %q must use host:container[:permissions] syntax", device)
+		}
+		var permissions string
+		if len(parts) == 3 {
+			permissions = parts[2]
+		}
+		app.Devices = append(app.Devices, DeviceMap{
+			Host: parts[0], Container: parts[1], Permissions: permissions,
+		})
+	}
+	return app, nil
+}
+
+func appComposeProject(id string) string {
+	slug := strings.ReplaceAll(strings.ToLower(id), ".", "-")
+	project := "nook-" + slug
+	if id == strings.ToLower(id) && !strings.Contains(id, ".") && len(project) <= 63 {
+		return project
+	}
+	hash := sha256.Sum256([]byte(id))
+	suffix := hex.EncodeToString(hash[:4])
+	if len(slug) > 49 {
+		slug = slug[:49]
+	}
+	return "nook-" + slug + "-" + suffix
+}
+
+func (a *Apps) catalog() ([]App, error) {
+	byID := map[string]App{}
+	load := func(name, directoryID, composeDir string, data []byte) error {
+		app, err := parseAppCompose(data, directoryID)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		app.Available = true
+		if app.Stack {
+			app.composeDir = composeDir
+		}
+		byID[app.ID] = app
+		return nil
+	}
+	if a.cfg.AppsDir != "" {
+		entries, err := os.ReadDir(a.cfg.AppsDir)
+		if err != nil {
+			return nil, fmt.Errorf("read app directory: %w", err)
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
+			}
+			name := filepath.Join(a.cfg.AppsDir, entry.Name(), "docker.yml")
+			data, err := os.ReadFile(name)
+			if err != nil {
+				return nil, fmt.Errorf("read app %s: %w", entry.Name(), err)
+			}
+			if err := load(name, entry.Name(), filepath.Join(a.cfg.AppsDir, entry.Name()), data); err != nil {
+				return nil, err
+			}
+		}
+	}
+	sourceApps, err := a.sourceCatalogApps()
+	if err != nil {
+		return nil, err
+	}
+	for _, app := range sourceApps {
+		if _, exists := byID[app.ID]; exists {
+			return nil, fmt.Errorf("app ID %q is defined by more than one app source", app.ID)
+		}
+		byID[app.ID] = app
 	}
 	out := make([]App, 0, len(byID))
 	for _, v := range byID {
 		out = append(out, v)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out
+	return out, nil
 }
 
 func (a *Apps) listHandler(w http.ResponseWriter, r *http.Request) {
@@ -240,8 +465,13 @@ func (a *Apps) listHandler(w http.ResponseWriter, r *http.Request) {
 		Installed bool `json:"installed"`
 	}
 	rows := []row{}
-	for _, app := range a.catalog() {
-		if settings, ok := overrides[app.ID]; ok {
+	catalog, err := a.catalog()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Could not load the app catalog: "+err.Error())
+		return
+	}
+	for _, app := range catalog {
+		if settings, ok := overrides[app.ID]; ok && !app.Stack {
 			applyAppSettings(&app, settings)
 			if err := validateAppSettings(app); err != nil {
 				writeErr(w, http.StatusInternalServerError, fmt.Sprintf("Saved settings for %s are invalid: %v", app.Name, err))
@@ -250,10 +480,13 @@ func (a *Apps) listHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		installed := false
 		for _, c := range containers {
-			if c.App == app.ID {
+			if c.App == app.ID || app.Stack && c.ComposeProject == app.ComposeProject {
 				installed = true
 				break
 			}
+		}
+		if !app.Available && !installed {
+			continue
 		}
 		rows = append(rows, row{app, installed})
 	}
@@ -370,7 +603,12 @@ func (a *Apps) installHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var base *App
-	for _, app := range a.catalog() {
+	catalog, err := a.catalog()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Could not load the app catalog: "+err.Error())
+		return
+	}
+	for _, app := range catalog {
 		if app.ID == id {
 			appCopy := app
 			base = &appCopy
@@ -379,6 +617,42 @@ func (a *Apps) installHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if base == nil {
 		writeErr(w, http.StatusNotFound, "That app is not in the store.")
+		return
+	}
+	if !base.Available {
+		containers, err := a.docker.list()
+		if err != nil {
+			writeErr(w, http.StatusServiceUnavailable, err.Error())
+			return
+		}
+		installed := false
+		for _, container := range containers {
+			if container.App == base.ID || base.Stack && container.ComposeProject == base.ComposeProject {
+				installed = true
+				break
+			}
+		}
+		if !installed {
+			writeErr(w, http.StatusNotFound, "That app is not in the store.")
+			return
+		}
+	}
+	if base.Stack {
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			writeErr(w, http.StatusBadRequest, "Compose stacks are managed from their docker.yml file and do not accept single-container settings.")
+			return
+		}
+		a.jobsMu.Lock()
+		if current := a.jobs[id]; current != nil && current.isRunning() {
+			a.jobsMu.Unlock()
+			writeErr(w, http.StatusConflict, "This app is already installing.")
+			return
+		}
+		job := newAppInstallJob()
+		a.jobs[id] = job
+		a.jobsMu.Unlock()
+		go a.runStackInstallJob(*base, job)
+		writeJSON(w, http.StatusAccepted, map[string]string{"status": "running"})
 		return
 	}
 
@@ -464,7 +738,12 @@ func (a *Apps) runInstallJob(id string, candidate *App, settings AppSettings, jo
 	oldOverrides, oldExists := overrides[id]
 	if old != nil && old.AppDataFolder == "" {
 		currentApp := *candidate
-		for _, app := range a.catalog() {
+		catalog, err := a.catalog()
+		if err != nil {
+			job.fail(err)
+			return
+		}
+		for _, app := range catalog {
 			if app.ID == id {
 				currentApp = app
 				break
@@ -527,6 +806,230 @@ func (a *Apps) runInstallJob(id string, candidate *App, settings AppSettings, jo
 		job.addLog(warning)
 	}
 	job.complete(warning)
+}
+
+func (a *Apps) stackDir(app App) string {
+	return filepath.Join(a.cfg.DataDir, "compose", "apps", app.ComposeProject)
+}
+
+func (a *Apps) prepareStack(app App) (string, error) {
+	if !app.Stack || !composeProjectRe.MatchString(app.ComposeProject) || len(app.composeFile) == 0 {
+		return "", errors.New("Compose stack definition is invalid.")
+	}
+	dataFolder, err := appDataFolderName(app.Name)
+	if err != nil {
+		return "", err
+	}
+	dataRoot := filepath.Join(a.cfg.FilesRoot, "Data")
+	if err := os.MkdirAll(dataRoot, 0o755); err != nil {
+		return "", fmt.Errorf("Could not create app data folder: %w", err)
+	}
+	if _, err := ensureRealDirectory(dataRoot, 0o755); err != nil {
+		return "", fmt.Errorf("Could not access app data folder %s: %w", dataRoot, err)
+	}
+	appDataDir := filepath.Join(dataRoot, dataFolder)
+	if _, err := ensureRealDirectory(appDataDir, 0o755); err != nil {
+		return "", fmt.Errorf("Could not create app data folder %s: %w", appDataDir, err)
+	}
+	absoluteAppDataDir, err := filepath.Abs(appDataDir)
+	if err != nil {
+		return "", fmt.Errorf("Could not resolve app data folder: %w", err)
+	}
+
+	composeRoot := filepath.Join(a.cfg.DataDir, "compose")
+	appsRoot := filepath.Join(composeRoot, "apps")
+	for _, dir := range []string{composeRoot, appsRoot} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", fmt.Errorf("Could not create Compose stack folder: %w", err)
+		}
+		if _, err := ensureRealDirectory(dir, 0o700); err != nil {
+			return "", fmt.Errorf("Could not access Compose stack folder %s: %w", dir, err)
+		}
+	}
+	dir := a.stackDir(app)
+	if _, err := ensureRealDirectory(dir, 0o700); err != nil {
+		return "", fmt.Errorf("Could not create Compose stack folder %s: %w", dir, err)
+	}
+	envValue := strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(absoluteAppDataDir)
+	envFile := []byte("NOOK_APP_DATA='" + envValue + "'\n")
+	if err := writeAtomic(filepath.Join(dir, "compose.yaml"), app.composeFile, 0o600); err != nil {
+		return "", fmt.Errorf("Could not store Compose stack definition: %w", err)
+	}
+	if err := writeAtomic(filepath.Join(dir, ".env"), envFile, 0o600); err != nil {
+		return "", fmt.Errorf("Could not store Compose stack environment: %w", err)
+	}
+	return dir, nil
+}
+
+func (a *Apps) runStackCompose(ctx context.Context, app App, args ...string) (string, error) {
+	if !composeProjectRe.MatchString(app.ComposeProject) {
+		return "", errors.New("Compose project name is invalid.")
+	}
+	dir := a.stackDir(app)
+	composeFile, err := filepath.Abs(filepath.Join(dir, "compose.yaml"))
+	if err != nil {
+		return "", fmt.Errorf("Could not resolve Compose stack file: %w", err)
+	}
+	projectDir := dir
+	if app.composeDir != "" {
+		projectDir = app.composeDir
+	}
+	projectDir, err = filepath.Abs(projectDir)
+	if err != nil {
+		return "", fmt.Errorf("Could not resolve Compose project directory: %w", err)
+	}
+	composeArgs := []string{
+		"compose", "--project-name", app.ComposeProject,
+		"--project-directory", projectDir,
+		"--file", composeFile,
+	}
+	if app.composeDir != "" {
+		sourceEnv := filepath.Join(projectDir, ".env")
+		if _, err := os.Stat(sourceEnv); err == nil {
+			composeArgs = append(composeArgs, "--env-file", sourceEnv)
+		} else if !os.IsNotExist(err) {
+			return "", fmt.Errorf("Could not inspect app environment file: %w", err)
+		}
+	}
+	composeArgs = append(composeArgs, "--env-file", filepath.Join(dir, ".env"))
+	return a.run(ctx, "", "docker", append(composeArgs, args...)...)
+}
+
+func (a *Apps) runStackInstallJob(app App, job *appInstallJob) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	job.update("Checking current stack", 2)
+	containers, err := a.docker.list()
+	if err != nil {
+		job.fail(err)
+		return
+	}
+	existing := false
+	for _, container := range containers {
+		if container.ComposeProject == app.ComposeProject {
+			existing = true
+			break
+		}
+	}
+	if _, err := a.prepareStack(app); err != nil {
+		job.fail(err)
+		return
+	}
+
+	run := func(phase string, progress int, args ...string) (string, error) {
+		job.update(phase, progress)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		return a.runStackCompose(ctx, app, args...)
+	}
+	if _, err := run("Validating Compose stack", 5, "config", "--quiet"); err != nil {
+		job.fail(fmt.Errorf("Compose validation failed: %w", err))
+		return
+	}
+	job.addLog(fmt.Sprintf("Deploying %d-service Compose stack.", app.ServiceCount))
+	output, err := run("Deploying stack", 10, "up", "--detach", "--remove-orphans", "--pull", "always", "--build")
+	if err != nil {
+		if !existing {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			_, cleanupErr := a.runStackCompose(ctx, app, "down", "--remove-orphans")
+			cancel()
+			if cleanupErr != nil {
+				err = fmt.Errorf("%w (could not remove the partially deployed stack: %v)", err, cleanupErr)
+			}
+		}
+		job.fail(fmt.Errorf("Compose stack deployment failed: %w", err))
+		return
+	}
+	if output != "" {
+		job.addLog(output)
+	}
+	job.complete("")
+}
+
+func (a *Apps) stackApp(id string) (App, error) {
+	catalog, err := a.catalog()
+	if err != nil {
+		return App{}, err
+	}
+	for _, app := range catalog {
+		if app.ID == id && app.Stack {
+			return app, nil
+		}
+	}
+	return App{}, os.ErrNotExist
+}
+
+func (a *Apps) stackActionHandler(w http.ResponseWriter, r *http.Request) {
+	id, action := r.PathValue("id"), r.PathValue("action")
+	if !idRe.MatchString(id) || action != "start" && action != "stop" && action != "restart" {
+		writeErr(w, http.StatusBadRequest, "Invalid app or stack action.")
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	app, err := a.stackApp(id)
+	if errors.Is(err, os.ErrNotExist) {
+		writeErr(w, http.StatusNotFound, "That app is not an installed stack.")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Could not load the app catalog: "+err.Error())
+		return
+	}
+	if _, err := os.Stat(filepath.Join(a.stackDir(app), "compose.yaml")); errors.Is(err, os.ErrNotExist) {
+		writeErr(w, http.StatusNotFound, "That app stack has not been installed.")
+		return
+	} else if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Could not inspect stored Compose stack: "+err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+	defer cancel()
+	args := []string{action}
+	if action == "start" {
+		args = []string{"up", "--detach", "--remove-orphans"}
+	}
+	output, err := a.runStackCompose(ctx, app, args...)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, fmt.Sprintf("Could not %s Compose stack: %v", action, err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "output": output})
+}
+
+func (a *Apps) stackRemoveHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !idRe.MatchString(id) {
+		writeErr(w, http.StatusBadRequest, "Invalid app.")
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	app, err := a.stackApp(id)
+	if errors.Is(err, os.ErrNotExist) {
+		writeErr(w, http.StatusNotFound, "That app is not an installed stack.")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Could not load the app catalog: "+err.Error())
+		return
+	}
+	if _, err := os.Stat(filepath.Join(a.stackDir(app), "compose.yaml")); errors.Is(err, os.ErrNotExist) {
+		writeErr(w, http.StatusNotFound, "That app stack has not been installed.")
+		return
+	} else if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Could not inspect stored Compose stack: "+err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+	defer cancel()
+	output, err := a.runStackCompose(ctx, app, "down", "--remove-orphans")
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, fmt.Sprintf("Could not remove Compose stack: %v", err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "output": output})
 }
 
 func appVolumePathParts(host string) (string, string, error) {

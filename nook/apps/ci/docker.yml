@@ -1,0 +1,18 @@
+x-nook:
+  name: "Ci"
+  description: "This container needs special attention. Please check https://hub. Docker. Com/r/linuxserver/ci for details."
+  icon: "📦"
+services:
+  "ci":
+    image: "linuxserver/ci:b1ca9f98-ls65"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

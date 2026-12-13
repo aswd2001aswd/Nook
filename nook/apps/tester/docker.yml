@@ -1,0 +1,12 @@
+x-nook:
+  name: "Tester"
+  description: "This internal tool is used as a desktop sandbox in our CI process to grab a screenshot of a hopefully functional endpoint"
+  icon: "📦"
+services:
+  "tester":
+    image: "linuxserver/tester:version-66f677b0"
+    ports:
+      - target: 3000
+        published: 3000
+    environment:
+      "URL": ""

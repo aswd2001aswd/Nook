@@ -1,0 +1,20 @@
+x-nook:
+  name: "Dogwalk (LinuxServer.io)"
+  description: "Blender Studio's long awaited second game project, focused on creating a bite-sized interactive storytelling playground. Play as a big adorable dog and explore the winter woods with a little kid."
+  icon: "📦"
+services:
+  "dogwalk":
+    image: "linuxserver/dogwalk:version-9b321104"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

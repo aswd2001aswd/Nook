@@ -1,0 +1,37 @@
+x-nook:
+  name: "Pi-hole and Unbound"
+  icon: "📦"
+  icon_url: "https://github.com/walkxcode/dashboard-icons/blob/main/png/pi-hole-unbound.png?raw=true"
+  web_ui: "http://{host}:8080/"
+services:
+  "pihole-unbound":
+    image: "bigbeartechworld/big-bear-pihole-unbound:2023.11.0"
+    network_mode: "bridge"
+    ports:
+      - target: 53
+        published: 53
+        protocol: "tcp"
+      - target: 53
+        published: 53
+        protocol: "udp"
+      - target: 67
+        published: 67
+        protocol: "udp"
+      - target: 80
+        published: 8080
+        protocol: "tcp"
+      - target: 443
+        published: 10443
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/etc"
+        target: "/etc/pihole/"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/dnsmasq.d"
+        target: "/etc/dnsmasq.d/"
+    environment:
+      "DNS1": "127.0.0.1#5353"
+      "DNS2": "no"
+      "TZ": "America/Chicago"
+    restart: "unless-stopped"

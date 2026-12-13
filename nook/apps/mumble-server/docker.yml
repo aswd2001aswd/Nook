@@ -1,0 +1,17 @@
+x-nook:
+  name: "Mumble Server"
+  icon: "📦"
+  icon_url: "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/mumble.png"
+services:
+  "mumble-server":
+    image: "mumblevoip/mumble-server:v1.4.230-6"
+    network_mode: "bridge"
+    ports:
+      - target: 64738
+        published: 64738
+        protocol: "tcp"
+      - target: 64738
+        published: 64738
+        protocol: "udp"
+    restart: "on-failure"
+    hostname: "mumble-server"

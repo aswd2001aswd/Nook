@@ -1,0 +1,23 @@
+x-nook:
+  name: "Fleet"
+  description: "Provides an online web interface which displays a set of maintained images from one or more owned repositories."
+  icon: "📦"
+services:
+  "fleet":
+    image: "linuxserver/fleet:2.3.3"
+    ports:
+      - target: 8080
+        published: 8080
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"
+      "fleet_admin_authentication_type": ""
+      "fleet_admin_secret": ""
+      "fleet_database_password": ""
+      "fleet_database_url": ""
+      "fleet_database_username": ""

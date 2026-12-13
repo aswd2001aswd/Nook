@@ -1,0 +1,20 @@
+x-nook:
+  name: "Pelorus (LinuxServer.io)"
+  description: "Pelorus is the AI agent interface built into Selkies. It describes the desktop to an LLM as text, the windows the Selkies window manager places and the controls applications expose over the Linux accessibility tree (AT-SPI), and drives it with mouse, keyboard, window and screenshot actions from a chat. This image runs Pelorus on the Selkies desktop with a split pane web interface."
+  icon: "📦"
+services:
+  "pelorus":
+    image: "linuxserver/pelorus:0.2.4"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

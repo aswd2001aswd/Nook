@@ -1,0 +1,21 @@
+x-nook:
+  name: "Boinc (LinuxServer.io)"
+  description: "A platform for high-throughput computing on a large scale (thousands or millions of computers). It can be used for volunteer computing (using consumer devices) or grid computing (using organizational resources). It supports virtualized, parallel, and GPU-based applications."
+  icon: "📦"
+services:
+  "boinc":
+    image: "linuxserver/boinc:8.2.8"
+    ports:
+      - target: 8080
+        published: 8080
+      - target: 8181
+        published: 8181
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PASSWORD": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

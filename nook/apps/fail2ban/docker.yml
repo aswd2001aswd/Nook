@@ -1,0 +1,73 @@
+x-nook:
+  name: "Fail2ban (LinuxServer.io)"
+  description: "A daemon to ban hosts that cause multiple authentication errors."
+  icon: "📦"
+services:
+  "fail2ban":
+    image: "linuxserver/fail2ban:1.1.0"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/var-log-ro"
+        target: "/var/log:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-airsonic-ro"
+        target: "/remotelogs/airsonic:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-apache2-ro"
+        target: "/remotelogs/apache2:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-authelia-ro"
+        target: "/remotelogs/authelia:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-emby-ro"
+        target: "/remotelogs/emby:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-filebrowser-ro"
+        target: "/remotelogs/filebrowser:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-homeassistant-ro"
+        target: "/remotelogs/homeassistant:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-lighttpd-ro"
+        target: "/remotelogs/lighttpd:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-nextcloud-ro"
+        target: "/remotelogs/nextcloud:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-nginx-ro"
+        target: "/remotelogs/nginx:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-nzbget-ro"
+        target: "/remotelogs/nzbget:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-overseerr-ro"
+        target: "/remotelogs/overseerr:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-prowlarr-ro"
+        target: "/remotelogs/prowlarr:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-radarr-ro"
+        target: "/remotelogs/radarr:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-sabnzbd-ro"
+        target: "/remotelogs/sabnzbd:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-sonarr-ro"
+        target: "/remotelogs/sonarr:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-unificontroller-ro"
+        target: "/remotelogs/unificontroller:ro"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/remotelogs-vaultwarden-ro"
+        target: "/remotelogs/vaultwarden:ro"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"
+      "VERBOSITY": ""

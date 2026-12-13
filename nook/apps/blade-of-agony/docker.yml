@@ -1,0 +1,20 @@
+x-nook:
+  name: "Blade of-agony (LinuxServer.io)"
+  description: "A story-driven WWII shooter inspired by Wolfenstein and Doom."
+  icon: "📦"
+services:
+  "blade-of-agony":
+    image: "linuxserver/blade-of-agony:3.1.20261211"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

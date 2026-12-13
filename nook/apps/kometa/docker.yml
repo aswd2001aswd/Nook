@@ -1,0 +1,23 @@
+x-nook:
+  name: "Kometa (LinuxServer.io)"
+  description: "A powerful tool designed to give you complete control over your media libraries. With Kometa, you can take your customization to the next level, with granular control over metadata, collections, overlays, and much more."
+  icon: "📦"
+services:
+  "kometa":
+    image: "linuxserver/kometa:2.5.5"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "KOMETA_CONFIG": ""
+      "KOMETA_NO_MISSING": ""
+      "KOMETA_RUN": ""
+      "KOMETA_TESTS": ""
+      "KOMETA_TIMES": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

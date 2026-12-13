@@ -1,0 +1,24 @@
+x-nook:
+  name: "Sabnzbd (LinuxServer.io)"
+  description: "Makes Usenet as simple and streamlined as possible by automating everything we can. All you have to do is add an. Nzb. SABnzbd takes over from there, where it will be automatically downloaded, verified, repaired, extracted and filed away with zero human interaction."
+  icon: "📦"
+services:
+  "sabnzbd":
+    image: "linuxserver/sabnzbd:5.1.3"
+    ports:
+      - target: 8080
+        published: 8080
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/incomplete-downloads"
+        target: "/incomplete-downloads"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/downloads"
+        target: "/downloads"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

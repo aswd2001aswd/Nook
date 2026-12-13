@@ -1,0 +1,39 @@
+x-nook:
+  name: "Healthchecks (LinuxServer.io)"
+  description: "A watchdog for your cron jobs. It's a web server that listens for pings from your cron jobs, plus a web interface."
+  icon: "📦"
+services:
+  "healthchecks":
+    image: "linuxserver/healthchecks:5.0.3"
+    ports:
+      - target: 8000
+        published: 8000
+      - target: 2525
+        published: 2525
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "ALLOWED_HOSTS": ""
+      "APPRISE_ENABLED": ""
+      "CSRF_TRUSTED_ORIGINS": ""
+      "DEBUG": ""
+      "DEFAULT_FROM_EMAIL": ""
+      "EMAIL_HOST": ""
+      "EMAIL_HOST_PASSWORD": ""
+      "EMAIL_HOST_USER": ""
+      "EMAIL_PORT": ""
+      "EMAIL_USE_TLS": ""
+      "INTEGRATIONS_ALLOW_PRIVATE_IPS": ""
+      "PGID": "1000"
+      "PING_EMAIL_DOMAIN": ""
+      "PUID": "1000"
+      "RP_ID": ""
+      "SECRET_KEY": ""
+      "SITE_LOGO_URL": ""
+      "SITE_NAME": ""
+      "SITE_ROOT": ""
+      "SUPERUSER_EMAIL": ""
+      "SUPERUSER_PASSWORD": ""
+      "TZ": "UTC"

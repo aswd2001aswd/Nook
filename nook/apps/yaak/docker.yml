@@ -1,0 +1,20 @@
+x-nook:
+  name: "Yaak (LinuxServer.io)"
+  description: "A desktop API client for organizing and executing REST, GraphQL, and gRPC requests. It's built using Tauri, Rust, and ReactJS."
+  icon: "📦"
+services:
+  "yaak":
+    image: "linuxserver/yaak:2026.9.1"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

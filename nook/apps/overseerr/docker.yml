@@ -1,0 +1,18 @@
+x-nook:
+  name: "Overseerr"
+  description: "A request management and media discovery tool built to work with your existing Plex ecosystem."
+  icon: "📦"
+services:
+  "overseerr":
+    image: "linuxserver/overseerr:1.33.2"
+    ports:
+      - target: 5055
+        published: 5055
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

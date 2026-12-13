@@ -1,0 +1,23 @@
+x-nook:
+  name: "Baserow"
+  icon: "📦"
+  icon_url: "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/baserow.png"
+  web_ui: "http://{host}:7350/"
+services:
+  "baserow":
+    image: "baserow/baserow:1.22.1"
+    network_mode: "bridge"
+    ports:
+      - target: 80
+        published: 7350
+        protocol: "tcp"
+      - target: 443
+        published: 7351
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/baserow/data"
+    environment:
+      "BASEROW_PUBLIC_URL": "http://{host}:7350"
+    restart: "unless-stopped"

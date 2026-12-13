@@ -1,6 +1,6 @@
 # Nook
 
-A small personal-cloud dashboard, written from scratch in Go (standard library only, no dependencies).
+A small personal-cloud dashboard, written from scratch in Go with a small YAML parsing dependency.
 
 ## What works today
 
@@ -8,9 +8,7 @@ A small personal-cloud dashboard, written from scratch in Go (standard library o
 - Live system stats: CPU, memory, storage, network, load, uptime, temperature
 - In-place Nook self-update from the Home page
 - Docker containers: list, start, stop, restart, logs, remove (via the Docker Engine socket)
-- App store: JSON app definitions, customizable installs with CPU/RAM limits, live progress and image-pull output, and safe container redeployment with persistent app data; home-page app controls allow editing and restarting
-- LinuxServer.io catalog: 249 app definitions converted from the LinuxServer App Store archive, with Docker images, TCP ports, persistent volumes, and environment defaults
-- BigBear CasaOS catalog: 22 compatible single-container app definitions adapted from a 2023 snapshot of the [BigBear CasaOS App Store mirror](https://github.com/toricorn/big-bear-casaos). The requested upstream archive was unavailable at import time. Duplicate apps, multi-container stacks, fixed-credential entries, unsupported host mounts, and settings Nook cannot represent are omitted; see [the retained MIT license](apps/BIGBEAR-LICENSE).
+- App store: add and remove remote ZIP app lists, including CasaOS-style Compose catalogs; compatible single-container apps and multi-service stacks can be installed with persistent app data
 - Compose import: validate and deploy uploaded or pasted YAML with Docker Compose
 - Storage: mount existing filesystem partitions persistently under `/mnt/nook`
 - Network storage: mount NFS and SMB/CIFS shares persistently in the Files app
@@ -24,7 +22,7 @@ A small personal-cloud dashboard, written from scratch in Go (standard library o
 
 Open http://localhost:8080 and create your account.
 
-Flags: `-addr`, `-data`, `-files`, `-docker` (socket path), `-apps` (extra app definitions folder).
+Flags: `-addr`, `-data`, `-files`, `-docker` (socket path), `-apps` (optional local app definitions folder).
 
 ## Start Nook at boot
 
@@ -52,33 +50,45 @@ Compose imports can be uploaded or pasted, are limited to 1 MiB, and are stored 
 
 ## Add your own apps
 
-Drop a JSON file into a folder and start Nook with `-apps /path/to/folder`:
+The app store starts empty. In its App lists section, add an HTTPS ZIP URL such as `https://casaos-appstore.paodayag.dev/linuxserver.zip`; compatible Compose files under `Apps/<app>/` are converted into Nook app entries and saved under Nook's data directory. ZIP downloads and extracted sizes are bounded, and unsafe archive paths are rejected. Only compatible manifests are imported; the store reports how many entries were skipped. App lists remain available after restart. Removing a list removes its uninstalled entries from the store but keeps installed app definitions so existing stacks remain manageable; containers and app data are never removed by deleting a list.
 
-    {
-      "schema": 1,
-      "id": "myapp",
-      "name": "My App",
-      "description": "What it does, in one sentence.",
-      "icon": "🧩",
-      "icon_url": "https://example.com/icon.png",
-      "web_ui": "http://{host}:8090/",
-      "image": "vendor/image:tag",
-      "network": "bridge",
-      "memory_limit_mb": 1024,
-      "cpu_shares": 1024,
-      "restart_policy": "unless-stopped",
-      "ports": [{ "host": 8090, "container": 80, "protocol": "tcp" }],
-      "volumes": [{ "host": "{data}/config", "container": "/config" }],
-      "env": { "KEY": "value" },
-      "devices": [{ "host": "/dev/dri", "container": "/dev/dri", "permissions": "rwm" }],
-      "command": ["--example-flag"],
-      "privileged": false,
-      "cap_add": ["NET_ADMIN"],
-      "hostname": "my-app"
-    }
+Only add lists you trust. Compose files can publish ports, mount host files, and run privileged containers when installed. Nook requires HTTPS URLs and blocks downloads from local or private network addresses.
 
-`{data}` expands to `Data/<app-name>` under Nook's configured Files root. CasaOS-style `/DATA/...` host paths are also supported and remain confined to that Files root. `{host}` in a Web UI URL expands to the browser's current hostname.
-`memory_limit_mb` is an optional RAM limit in MiB; omit it or set it to `0` for no limit.
+For local app definitions, create one subfolder per app under the directory passed to `-apps`, and put a `docker.yml` Compose file in each folder. The folder name is the app ID. Nook supports single-service apps and multi-service Compose stacks; stack definitions can use Compose dependencies, networks, named volumes, and other standard Compose settings. The `x-nook` extension holds Nook-specific metadata such as the title, description, icon, Web UI, and app-store RAM limit:
+
+```yaml
+x-nook:
+  name: My App
+  description: What it does, in one sentence.
+  icon: "🧩"
+  icon_url: https://example.com/icon.png
+  web_ui: "http://{host}:8090/"
+  memory_limit_mb: 1024
+services:
+  myapp:
+    image: vendor/image:tag
+    network_mode: bridge
+    ports:
+      - target: 80
+        published: 8090
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: /config
+    environment:
+      KEY: value
+    devices:
+      - /dev/dri:/dev/dri:rwm
+    command: ["--example-flag"]
+    privileged: false
+    cap_add: [NET_ADMIN]
+    hostname: my-app
+    cpu_shares: 1024
+    restart: unless-stopped
+```
+
+For example, `/opt/my-apps/myapp/docker.yml` is discovered with `-apps /opt/my-apps`. `NOOK_APP_DATA` defaults to `./data` when running Compose directly; Nook maps that source to `Data/<app-name>` under the configured Files root. `/DATA/...` bind sources are also supported by single-service apps and remain confined to that Files root. Nook installs, updates, starts, stops, restarts, and removes multi-service apps as one Compose project. Removing a stack keeps its app files and named volumes. Stack services are managed together rather than through the single-container editor. `{host}` in a Web UI URL expands to the browser's current hostname.
 
 ## Security notes
 
@@ -95,7 +105,7 @@ File previews are limited to common image, audio, video, PDF, and text formats; 
     apps.go    app catalog and installer
     files.go   sandboxed file manager
     web/       dashboard (plain HTML, CSS, JS; embedded in the binary)
-    apps/      built-in app definitions
+    apps/      built-in apps, each in its own folder with docker.yml
 
 ## Next steps
 

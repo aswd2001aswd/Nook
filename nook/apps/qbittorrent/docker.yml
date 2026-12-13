@@ -1,0 +1,25 @@
+x-nook:
+  name: "Qbittorrent (LinuxServer.io)"
+  description: "The Qbittorrent is a bittorrent client programmed in C++ / Qt that uses libtorrent (sometimes called libtorrent-rasterbar) by Arvid Norberg."
+  icon: "📦"
+services:
+  "qbittorrent":
+    image: "linuxserver/qbittorrent:5.3.1"
+    ports:
+      - target: 8080
+        published: 8080
+      - target: 6881
+        published: 6881
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/downloads"
+        target: "/downloads"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TORRENTING_PORT": ""
+      "TZ": "UTC"
+      "WEBUI_PORT": ""

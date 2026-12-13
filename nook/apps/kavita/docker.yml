@@ -1,0 +1,21 @@
+x-nook:
+  name: "Kavita (LinuxServer.io)"
+  description: "A fast, feature rich, cross platform reading server. Built with a focus for being a full solution for all your reading needs. Setup your own server and share your reading collection with your friends and family."
+  icon: "📦"
+services:
+  "kavita":
+    image: "linuxserver/kavita:0.9.1"
+    ports:
+      - target: 5000
+        published: 5000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/data"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

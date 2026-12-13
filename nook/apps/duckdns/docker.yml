@@ -1,0 +1,22 @@
+x-nook:
+  name: "Duckdns (LinuxServer.io)"
+  description: "A free service which will point a DNS (sub domains of duckdns. Org) to an IP of your choice. The service is completely free, and doesn't require reactivation or forum posts to maintain its existence."
+  icon: "📦"
+services:
+  "duckdns":
+    image: "linuxserver/duckdns:version-947d287b"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "LOG_FILE": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "SUBDOMAINS": ""
+      "TOKEN": ""
+      "TZ": "UTC"
+      "UPDATE_IP": ""

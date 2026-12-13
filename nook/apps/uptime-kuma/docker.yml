@@ -1,0 +1,14 @@
+x-nook:
+  name: "Uptime Kuma"
+  description: "Watch your websites and services and get alerted when they go down."
+  icon: "📈"
+services:
+  "uptime-kuma":
+    image: "louislam/uptime-kuma:1"
+    ports:
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/app/data"

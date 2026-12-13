@@ -1,0 +1,21 @@
+x-nook:
+  name: "Appsmith"
+  icon: "📦"
+  icon_url: "https://github.com/appsmithorg/appsmith/blob/release/static/logo.png?raw=true"
+  web_ui: "http://{host}:1080/"
+services:
+  "appsmith":
+    image: "appsmith/appsmith-ee:v1.9.57"
+    network_mode: "bridge"
+    ports:
+      - target: 80
+        published: 1080
+        protocol: "tcp"
+      - target: 443
+        published: 10443
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/stacks"
+        target: "/appsmith-stacks"
+    restart: "unless-stopped"

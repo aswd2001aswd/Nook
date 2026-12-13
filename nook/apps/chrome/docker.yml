@@ -1,0 +1,21 @@
+x-nook:
+  name: "Chrome (LinuxServer.io)"
+  description: "The official web browser from Google, built to be fast, secure, and customizable."
+  icon: "📦"
+services:
+  "chrome":
+    image: "linuxserver/chrome:159.0.8154"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "CHROME_CLI": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

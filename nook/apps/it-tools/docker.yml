@@ -1,0 +1,14 @@
+x-nook:
+  name: "IT Tools"
+  icon: "📦"
+  icon_url: "https://github.com/walkxcode/dashboard-icons/blob/main/png/it-tools.png?raw=true"
+  web_ui: "http://{host}:8080/"
+services:
+  "it-tools":
+    image: "corentinth/it-tools:2023.11.2-7d94e11"
+    network_mode: "bridge"
+    ports:
+      - target: 80
+        published: 8080
+        protocol: "tcp"
+    restart: "unless-stopped"

@@ -1,0 +1,13 @@
+x-nook:
+  name: "playit.gg"
+  icon: "📦"
+  icon_url: "https://media.forgecdn.net/avatars/848/399/638248438568793075.png"
+services:
+  "playitgg":
+    image: "dysta/playitgg:1.1.0"
+    network_mode: "bridge"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/secrets"
+        target: "/secrets"
+    restart: "unless-stopped"

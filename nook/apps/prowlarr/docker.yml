@@ -1,0 +1,18 @@
+x-nook:
+  name: "Prowlarr (LinuxServer.io)"
+  description: "A indexer manager/proxy built on the popular arr. Net/reactjs base stack to integrate with your various PVR apps. Prowlarr supports both Torrent Trackers and Usenet Indexers. It integrates seamlessly with Sonarr, Radarr, Lidarr, and Readarr offering complete management of your indexers with no per app Indexer setup required (we do it all)."
+  icon: "📦"
+services:
+  "prowlarr":
+    image: "linuxserver/prowlarr:3.1.0"
+    ports:
+      - target: 9696
+        published: 9696
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

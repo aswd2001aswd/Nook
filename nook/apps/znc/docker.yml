@@ -1,0 +1,18 @@
+x-nook:
+  name: "Znc (LinuxServer.io)"
+  description: "An IRC network bouncer or BNC. It can detach the client from the actual IRC server, and also from selected channels. Multiple clients from different locations can connect to a single ZNC account simultaneously and therefore appear under the same nickname on IRC."
+  icon: "📦"
+services:
+  "znc":
+    image: "linuxserver/znc:1.11.0"
+    ports:
+      - target: 6501
+        published: 6501
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

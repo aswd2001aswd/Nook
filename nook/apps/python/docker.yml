@@ -1,0 +1,18 @@
+x-nook:
+  name: "Python"
+  description: "This container needs special attention. Please check https://hub. Docker. Com/r/linuxserver/python for details."
+  icon: "📦"
+services:
+  "python":
+    image: "linuxserver/python:3.13.1"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

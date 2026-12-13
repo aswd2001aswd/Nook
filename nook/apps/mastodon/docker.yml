@@ -1,0 +1,60 @@
+x-nook:
+  name: "Mastodon (LinuxServer.io)"
+  description: "A free, open-source social network server based on ActivityPub where users can follow friends and discover new ones. ."
+  icon: "📦"
+services:
+  "mastodon":
+    image: "linuxserver/mastodon:5.0.1"
+    ports:
+      - target: 80
+        published: 80
+      - target: 443
+        published: 443
+      - target: 9394
+        published: 9394
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY": ""
+      "ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT": ""
+      "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY": ""
+      "AWS_ACCESS_KEY_ID": ""
+      "AWS_SECRET_ACCESS_KEY": ""
+      "DB_HOST": ""
+      "DB_NAME": ""
+      "DB_PASS": ""
+      "DB_POOL": ""
+      "DB_PORT": ""
+      "DB_USER": ""
+      "ES_ENABLED": ""
+      "ES_HOST": ""
+      "ES_PASS": ""
+      "ES_PORT": ""
+      "ES_USER": ""
+      "LOCAL_DOMAIN": ""
+      "MASTODON_PROMETHEUS_EXPORTER_ENABLED": ""
+      "NO_CHOWN": ""
+      "OTP_SECRET": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "REDIS_HOST": ""
+      "REDIS_PORT": ""
+      "S3_ALIAS_HOST": ""
+      "S3_BUCKET": ""
+      "S3_ENABLED": ""
+      "SECRET_KEY_BASE": ""
+      "SIDEKIQ_DEFAULT": ""
+      "SIDEKIQ_ONLY": ""
+      "SIDEKIQ_QUEUE": ""
+      "SIDEKIQ_THREADS": ""
+      "SMTP_FROM_ADDRESS": ""
+      "SMTP_LOGIN": ""
+      "SMTP_PASSWORD": ""
+      "SMTP_PORT": ""
+      "SMTP_SERVER": ""
+      "TZ": "UTC"
+      "VAPID_PRIVATE_KEY": ""
+      "VAPID_PUBLIC_KEY": ""
+      "WEB_DOMAIN": ""

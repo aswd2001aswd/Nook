@@ -1,0 +1,21 @@
+x-nook:
+  name: "Firefox (LinuxServer.io)"
+  description: "Browser, also known as Mozilla Firefox or simply Firefox, is a free and open-source web browser developed by the Mozilla Foundation and its subsidiary, the Mozilla Corporation. Firefox uses the Gecko layout engine to render web pages, which implements current and anticipated web standards."
+  icon: "📦"
+services:
+  "firefox":
+    image: "linuxserver/firefox:1.2404.1"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "FIREFOX_CLI": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

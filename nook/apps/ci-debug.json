@@ -1,1 +1,0 @@
-{"schema":1,"id":"ci-debug","name":"Ci debug","description":"This container needs special attention. Please check https://hub. Docker. Com/r/linuxserver/ci-debug for details.","icon":"📦","image":"linuxserver/ci-debug:933e2702-ls1","ports":[{"host":80,"container":80}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC"}}

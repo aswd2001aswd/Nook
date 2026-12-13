@@ -1,0 +1,25 @@
+x-nook:
+  name: "Flexget (LinuxServer.io)"
+  description: "A multipurpose automation tool for all of your media."
+  icon: "📦"
+services:
+  "flexget":
+    image: "linuxserver/flexget:3.22.20"
+    ports:
+      - target: 5050
+        published: 5050
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/data"
+    environment:
+      "FG_CONFIG_FILE": ""
+      "FG_LOG_FILE": ""
+      "FG_LOG_LEVEL": ""
+      "FG_WEBUI_PASSWORD": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

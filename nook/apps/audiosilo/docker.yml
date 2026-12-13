@@ -1,0 +1,21 @@
+x-nook:
+  name: "Audiosilo (LinuxServer.io)"
+  description: "A self-hosted audiobook server. Point it at your audiobook folders and listen from the built-in web player or the AudioSilo apps for iOS and Android, with listening progress synced across devices."
+  icon: "📦"
+services:
+  "audiosilo":
+    image: "linuxserver/audiosilo:2.7.0"
+    ports:
+      - target: 8080
+        published: 8080
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/audiobooks-ro"
+        target: "/audiobooks:ro"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

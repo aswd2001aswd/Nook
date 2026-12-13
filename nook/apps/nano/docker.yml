@@ -1,0 +1,29 @@
+x-nook:
+  name: "Nano"
+  description: "A digital payment protocol designed to be accessible and lightweight, with a focus on removing inefficiencies present in other cryptocurrencies. With ultrafast transactions and zero fees on a secure, green and decentralized network, this makes Nano ideal for everyday transactions."
+  icon: "📦"
+services:
+  "nano":
+    image: "linuxserver/nano:21.2.20220522"
+    ports:
+      - target: 8075
+        published: 8075
+      - target: 7076
+        published: 3000
+      - target: 7077
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "CLI_OPTIONS": ""
+      "LIVE_GENESIS_ACCOUNT": ""
+      "LIVE_GENESIS_PUB": ""
+      "LIVE_GENESIS_SIG": ""
+      "LIVE_GENESIS_WORK": ""
+      "LMDB_BOOTSTRAP_URL": ""
+      "PEER_HOST": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

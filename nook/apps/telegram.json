@@ -1,1 +1,0 @@
-{"schema":1,"id":"telegram","name":"Telegram (LinuxServer.io)","description":"A cloud-based mobile and desktop messaging app.","icon":"📦","image":"linuxserver/telegram:7.5.2","ports":[{"host":3000,"container":3000},{"host":3001,"container":3001}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC"}}

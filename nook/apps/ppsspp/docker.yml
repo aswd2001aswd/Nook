@@ -1,0 +1,20 @@
+x-nook:
+  name: "Ppsspp (LinuxServer.io)"
+  description: "A free and open-source PSP emulator for Windows, macOS, Linux, iOS, Android, Nintendo Wii U, Nintendo Switch, BlackBerry 10, MeeGo, Pandora, Xbox Series and Symbian with a focus on speed and portability."
+  icon: "📦"
+services:
+  "ppsspp":
+    image: "linuxserver/ppsspp:1.20.4"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,20 @@
+x-nook:
+  name: "Handbrake (LinuxServer.io)"
+  description: "An open-source tool, built by volunteers, for converting video from nearly any format to a selection of modern, widely supported codecs."
+  icon: "📦"
+services:
+  "handbrake":
+    image: "linuxserver/handbrake:1.11.2"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

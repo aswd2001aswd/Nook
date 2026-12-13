@@ -1,0 +1,27 @@
+x-nook:
+  name: "Wikijs (LinuxServer.io)"
+  description: "A modern, lightweight and powerful wiki app built on NodeJS."
+  icon: "📦"
+services:
+  "wikijs":
+    image: "linuxserver/wikijs:2.5.317"
+    ports:
+      - target: 3000
+        published: 3000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/data"
+    environment:
+      "DB_HOST": ""
+      "DB_NAME": ""
+      "DB_PASS": ""
+      "DB_PORT": ""
+      "DB_TYPE": ""
+      "DB_USER": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

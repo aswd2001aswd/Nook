@@ -1,0 +1,23 @@
+x-nook:
+  name: "Ldap auth (LinuxServer.io)"
+  description: "Software is for authenticating users who request protected resources from servers proxied by nginx. It includes a daemon (ldap-auth) that communicates with an authentication server, and a webserver daemon that generates an authentication cookie based on the user’s credentials. The daemons are written in Python for use with a Lightweight Directory Access Protocol (LDAP) authentication server (OpenLDAP or Microsoft Windows Active Directory 2003 and 2012)."
+  icon: "📦"
+services:
+  "ldap-auth":
+    image: "linuxserver/ldap-auth:3.4.8"
+    ports:
+      - target: 8888
+        published: 8888
+      - target: 9000
+        published: 9000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "CERTFILE": ""
+      "FERNETKEY": ""
+      "KEYFILE": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

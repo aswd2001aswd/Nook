@@ -1,0 +1,23 @@
+x-nook:
+  name: "Doublecommander (LinuxServer.io)"
+  description: "A free cross platform open source file manager with two panels side by side. It is inspired by Total Commander and features some new ideas."
+  icon: "📦"
+services:
+  "doublecommander":
+    image: "linuxserver/doublecommander:version-b945d9e4"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/data"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

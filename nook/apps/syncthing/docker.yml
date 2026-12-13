@@ -1,0 +1,26 @@
+x-nook:
+  name: "Syncthing (LinuxServer.io)"
+  description: "Replaces proprietary sync and cloud services with something open, trustworthy and decentralized. Your data is your data alone and you deserve to choose where it is stored, if it is shared with some third party and how it's transmitted over the Internet."
+  icon: "📦"
+services:
+  "syncthing":
+    image: "linuxserver/syncthing:2.2.0"
+    ports:
+      - target: 8384
+        published: 8384
+      - target: 22000
+        published: 22000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data1"
+        target: "/data1"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data2"
+        target: "/data2"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

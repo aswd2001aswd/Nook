@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -293,6 +294,27 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(oldConfig, "settings.json"), []byte("settings"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	appsDir := filepath.Join(root, "apps")
+	appDir := filepath.Join(appsDir, "jellyfin")
+	if err := os.MkdirAll(appDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	compose := []byte(`x-nook:
+  name: Jellyfin
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    ports:
+      - target: 8096
+        published: 8096
+    volumes:
+      - type: bind
+        source: /DATA/AppData/Jellyfin/config
+        target: /config
+`)
+	if err := os.WriteFile(filepath.Join(appDir, "docker.yml"), compose, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var calls []string
 	var deployedImage string
 	var deployedBinds []string
@@ -334,7 +356,7 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	apps := newApps(Config{DataDir: dataDir, FilesRoot: filesRoot}, &Docker{client: dockerTestClient(t, server)})
+	apps := newApps(Config{DataDir: dataDir, FilesRoot: filesRoot, AppsDir: appsDir}, &Docker{client: dockerTestClient(t, server)})
 	newTitle := "Jellyfin Updated"
 	settings := AppSettings{
 		Name:          &newTitle,
@@ -432,49 +454,216 @@ func TestInstallHandlerRedeploysAndPersistsSettings(t *testing.T) {
 	}
 }
 
-func TestBuiltinCatalogIncludesLinuxServerApps(t *testing.T) {
-	apps := newApps(Config{}, nil)
-	byID := map[string]App{}
-	for _, app := range apps.catalog() {
-		byID[app.ID] = app
+func TestCatalogHasNoBundledApps(t *testing.T) {
+	apps := newApps(Config{DataDir: t.TempDir()}, nil)
+	catalog, err := apps.catalog()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(byID) != 274 {
-		t.Fatalf("builtin catalog has %d apps, want 274", len(byID))
+	if len(catalog) != 0 {
+		t.Fatalf("catalog without configured sources has %d apps, want none", len(catalog))
 	}
-	jellyfin, ok := byID["jellyfin"]
-	if !ok || jellyfin.Image != "linuxserver/jellyfin:latest" ||
-		jellyfin.IconURL != "https://cdn.jsdelivr.net/gh/IceWhaleTech/CasaOS-AppStore@main/Apps/Jellyfin/icon.png" ||
-		jellyfin.CPUShares != 1024 || jellyfin.RestartPolicy != "always" {
-		t.Fatalf("LinuxServer Jellyfin entry = %#v", jellyfin)
+}
+
+func TestParseAppCompose(t *testing.T) {
+	data := []byte(`x-nook:
+  name: Demo App
+  description: Test app
+  icon: "📦"
+  web_ui: "http://{host}:8080/"
+services:
+  demo:
+    image: example/demo:latest
+    ports:
+      - target: 80
+        published: 8080
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: /config
+    devices:
+      - /dev/dri:/dev/dri:rwm
+    environment:
+      TZ: Etc/UTC
+    restart: unless-stopped
+`)
+	app, err := parseAppCompose(data, "demo")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, id := range []string{
-		"2fauth", "actual-server", "adguard-home", "appsmith", "baserow", "codex-docs",
-		"dashy", "focalboard", "gluetun", "it-tools", "jellyseerr", "mailpit", "mind",
-		"mumble-server", "myspeed", "ntfysh", "octoprint", "pihole-unbound", "pihole",
-		"pingvin-share", "playitgg", "tp-link-omada-controller",
-	} {
-		app, ok := byID[id]
-		if !ok {
-			t.Errorf("BigBear app %q is missing", id)
-			continue
+	if app.ID != "demo" || app.Name != "Demo App" || app.Image != "example/demo:latest" ||
+		app.WebUI != "http://{host}:8080/" || app.RestartPolicy != "unless-stopped" {
+		t.Fatalf("parsed app = %#v", app)
+	}
+	if len(app.Ports) != 1 || app.Ports[0] != (PortMap{Host: 8080, Container: 80, Protocol: "tcp"}) {
+		t.Fatalf("parsed ports = %#v", app.Ports)
+	}
+	if len(app.Volumes) != 1 || app.Volumes[0] != (VolumeMap{Host: "{data}/config", Container: "/config"}) {
+		t.Fatalf("parsed volumes = %#v", app.Volumes)
+	}
+	if app.Env["TZ"] != "Etc/UTC" {
+		t.Fatalf("parsed environment = %#v", app.Env)
+	}
+	if len(app.Devices) != 1 || app.Devices[0] != (DeviceMap{
+		Host: "/dev/dri", Container: "/dev/dri", Permissions: "rwm",
+	}) {
+		t.Fatalf("parsed devices = %#v", app.Devices)
+	}
+}
+
+func TestParseAppComposeStack(t *testing.T) {
+	data := []byte(`x-nook:
+  name: Demo Stack
+services:
+  api:
+    image: example/api:latest
+    depends_on:
+      - database
+  database:
+    image: postgres:latest
+    volumes:
+      - db-data:/var/lib/postgresql/data
+volumes:
+  db-data:
+`)
+	app, err := parseAppCompose(data, "demo-stack")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !app.Stack || app.ServiceCount != 2 || app.ID != "demo-stack" ||
+		app.ComposeProject != "nook-demo-stack" || app.Name != "Demo Stack" ||
+		string(app.composeFile) != string(data) {
+		t.Fatalf("parsed stack = %#v", app)
+	}
+}
+
+func TestInstallAndManageComposeStack(t *testing.T) {
+	const composeYAML = `x-nook:
+  name: Demo Stack
+services:
+  api:
+    image: example/api:latest
+    depends_on:
+      - database
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/api"
+        target: /data
+  database:
+    image: postgres:latest
+volumes:
+  db-data:
+`
+	root := t.TempDir()
+	dataDir := filepath.Join(root, "data")
+	filesRoot := filepath.Join(root, "files")
+	appsDir := filepath.Join(root, "extra-apps")
+	appDir := filepath.Join(appsDir, "demo-stack")
+	if err := os.MkdirAll(appDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "docker.yml"), []byte(composeYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, ".env"), []byte("API_ENV=test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var composeCalls [][]string
+	stackPresent := false
+	dockerServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1.41/containers/json" {
+			http.NotFound(w, r)
+			return
 		}
-		if err := validateAppSettings(app); err != nil {
-			t.Errorf("BigBear app %q is invalid: %v", id, err)
+		w.Header().Set("Content-Type", "application/json")
+		if stackPresent {
+			_, _ = io.WriteString(w, `[{"Id":"0123456789abcdef","Names":["/demo-stack-api-1"],"Image":"example/api:latest","State":"running","Status":"Up","Labels":{"com.docker.compose.project":"nook-demo-stack"}}]`)
+			return
 		}
-		switch id {
-		case "gluetun", "mumble-server":
-			if app.WebUI != "" {
-				t.Errorf("BigBear app %q has a non-HTTP service port exposed as Web UI: %q", id, app.WebUI)
-			}
-		case "tp-link-omada-controller":
-			if app.WebUI != "http://{host}:8088/" {
-				t.Errorf("BigBear app %q Web UI = %q, want host-network port 8088", id, app.WebUI)
-			}
+		_, _ = io.WriteString(w, `[]`)
+	}))
+	defer dockerServer.Close()
+	apps := newApps(Config{DataDir: dataDir, FilesRoot: filesRoot, AppsDir: appsDir},
+		&Docker{client: dockerTestClient(t, dockerServer)})
+	apps.run = func(_ context.Context, _, name string, args ...string) (string, error) {
+		if name != "docker" {
+			t.Fatalf("unexpected command %q", name)
+		}
+		composeCalls = append(composeCalls, append([]string(nil), args...))
+		return "stack operation completed", nil
+	}
+	catalog, err := apps.catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var app App
+	for _, entry := range catalog {
+		if entry.ID == "demo-stack" {
+			app = entry
+			break
 		}
 	}
-	for _, id := range []string{"pihole", "pihole-unbound"} {
-		if _, ok := byID[id].Env["WEBPASSWORD"]; ok {
-			t.Errorf("Pi-hole catalog entry %q must not ship a fixed web password", id)
+	if app.ID == "" || app.composeDir != appDir {
+		t.Fatalf("external stack was not loaded from its app folder: %#v", app)
+	}
+	job := newAppInstallJob()
+	apps.runStackInstallJob(app, job)
+	if status := job.snapshot(); status.Status != "completed" {
+		t.Fatalf("stack install status = %#v", status)
+	}
+	if len(composeCalls) != 2 || !reflect.DeepEqual(composeCalls[0][len(composeCalls[0])-2:], []string{"config", "--quiet"}) ||
+		!reflect.DeepEqual(composeCalls[1][len(composeCalls[1])-6:], []string{"up", "--detach", "--remove-orphans", "--pull", "always", "--build"}) {
+		t.Fatalf("unexpected stack install commands: %#v", composeCalls)
+	}
+	stackDir := apps.stackDir(app)
+	gotCompose, err := os.ReadFile(filepath.Join(stackDir, "compose.yaml"))
+	if err != nil || string(gotCompose) != composeYAML {
+		t.Fatalf("stored stack Compose YAML = %q, err = %v", gotCompose, err)
+	}
+	gotEnv, err := os.ReadFile(filepath.Join(stackDir, ".env"))
+	wantData := filepath.Join(filesRoot, "Data", "Demo Stack")
+	if err != nil || !strings.Contains(string(gotEnv), wantData) {
+		t.Fatalf("stored stack environment = %q, err = %v", gotEnv, err)
+	}
+
+	stackPresent = true
+	listReq := httptest.NewRequest(http.MethodGet, "/api/apps", nil)
+	listRes := httptest.NewRecorder()
+	apps.listHandler(listRes, listReq)
+	var catalogRows []struct {
+		ID        string `json:"id"`
+		Installed bool   `json:"installed"`
+		Stack     bool   `json:"stack"`
+	}
+	if err := json.Unmarshal(listRes.Body.Bytes(), &catalogRows); err != nil {
+		t.Fatal(err)
+	}
+	foundStack := false
+	for _, row := range catalogRows {
+		if row.ID == "demo-stack" {
+			foundStack = row.Installed && row.Stack
+			break
 		}
+	}
+	if listRes.Code != http.StatusOK || !foundStack {
+		t.Fatalf("stack catalog row not marked installed: status=%d body=%s", listRes.Code, listRes.Body.String())
+	}
+
+	actionReq := httptest.NewRequest(http.MethodPost, "/api/apps/demo-stack/stack/stop", nil)
+	actionReq.SetPathValue("id", "demo-stack")
+	actionReq.SetPathValue("action", "stop")
+	actionRes := httptest.NewRecorder()
+	apps.stackActionHandler(actionRes, actionReq)
+	if actionRes.Code != http.StatusOK || !reflect.DeepEqual(composeCalls[len(composeCalls)-1][len(composeCalls[len(composeCalls)-1])-1:], []string{"stop"}) {
+		t.Fatalf("stack stop returned %d %s; commands = %#v", actionRes.Code, actionRes.Body.String(), composeCalls)
+	}
+
+	removeReq := httptest.NewRequest(http.MethodDelete, "/api/apps/demo-stack/stack", nil)
+	removeReq.SetPathValue("id", "demo-stack")
+	removeRes := httptest.NewRecorder()
+	apps.stackRemoveHandler(removeRes, removeReq)
+	if removeRes.Code != http.StatusOK || !reflect.DeepEqual(composeCalls[len(composeCalls)-1][len(composeCalls[len(composeCalls)-1])-2:], []string{"down", "--remove-orphans"}) {
+		t.Fatalf("stack removal returned %d %s; commands = %#v", removeRes.Code, removeRes.Body.String(), composeCalls)
 	}
 }

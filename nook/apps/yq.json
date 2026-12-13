@@ -1,1 +1,0 @@
-{"schema":1,"id":"yq","name":"Yq","description":"This container needs special attention. Please check https://hub. Docker. Com/r/linuxserver/yq for details.","icon":"📦","image":"linuxserver/yq:3.4.3","ports":[{"host":80,"container":80}],"volumes":[{"host":"{data}/config","container":"/config"}],"env":{"PUID":"1000","PGID":"1000","TZ":"UTC"}}

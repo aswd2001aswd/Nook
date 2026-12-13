@@ -1,1 +1,0 @@
-{"schema":1,"id":"whoami","name":"Whoami","description":"A tiny web page that shows request details. Handy for testing that apps install and open.","icon":"👋","image":"traefik/whoami:latest","ports":[{"host":8081,"container":80}],"volumes":[],"env":{}}

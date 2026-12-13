@@ -1,0 +1,18 @@
+x-nook:
+  name: "Limnoria (LinuxServer.io)"
+  description: "A robust, full-featured, and user/programmer-friendly Python IRC bot, with many existing plugins. Successor of the well-known Supybot."
+  icon: "📦"
+services:
+  "limnoria":
+    image: "linuxserver/limnoria:2026.12.4"
+    ports:
+      - target: 8080
+        published: 8080
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

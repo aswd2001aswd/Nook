@@ -1,0 +1,14 @@
+x-nook:
+  name: "Vaultwarden"
+  description: "Self-hosted password manager compatible with Bitwarden apps."
+  icon: "🔐"
+services:
+  "vaultwarden":
+    image: "vaultwarden/server:latest"
+    ports:
+      - target: 80
+        published: 8082
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/data"

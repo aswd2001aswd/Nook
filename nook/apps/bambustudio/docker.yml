@@ -1,0 +1,21 @@
+x-nook:
+  name: "Bambustudio (LinuxServer.io)"
+  description: "An open-source, cutting-edge, feature-rich slicing software. It contains project-based workflows, systematically optimized slicing algorithms, and an easy-to-use graphical interface, bringing users an incredibly smooth printing experience."
+  icon: "📦"
+services:
+  "bambustudio":
+    image: "linuxserver/bambustudio:02.09.02"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "DARK_MODE": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

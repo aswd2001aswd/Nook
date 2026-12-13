@@ -1,0 +1,20 @@
+x-nook:
+  name: "Krita (LinuxServer.io)"
+  description: "A professional FREE and open source painting program. It is made by artists that want to see affordable art tools for everyone."
+  icon: "📦"
+services:
+  "krita":
+    image: "linuxserver/krita:5.3.5"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

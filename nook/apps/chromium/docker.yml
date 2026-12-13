@@ -1,0 +1,21 @@
+x-nook:
+  name: "Chromium (LinuxServer.io)"
+  description: "An open-source browser project that aims to build a safer, faster, and more stable way for all users to experience the web."
+  icon: "📦"
+services:
+  "chromium":
+    image: "linuxserver/chromium:version-227704bc"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "CHROME_CLI": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

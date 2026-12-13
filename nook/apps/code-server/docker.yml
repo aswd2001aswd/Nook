@@ -1,0 +1,25 @@
+x-nook:
+  name: "Code server (LinuxServer.io)"
+  description: "VS Code running on a remote server, accessible through the browser. - Code on your Chromebook, tablet, and laptop with a consistent dev environment. - If you have a Windows or Mac workstation, more easily develop for Linux. - Take advantage of large cloud servers to speed up tests, compilations, downloads, and more. - Preserve battery life when you're on the go. - All intensive computation runs on your server. - You're no longer running excess instances of Chrome."
+  icon: "📦"
+services:
+  "code-server":
+    image: "linuxserver/code-server:4.150.0"
+    ports:
+      - target: 8443
+        published: 8443
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "DEFAULT_WORKSPACE": ""
+      "HASHED_PASSWORD": ""
+      "PASSWORD": ""
+      "PGID": "1000"
+      "PROXY_DOMAIN": ""
+      "PUID": "1000"
+      "PWA_APPNAME": ""
+      "SUDO_PASSWORD": ""
+      "SUDO_PASSWORD_HASH": ""
+      "TZ": "UTC"

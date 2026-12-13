@@ -1,0 +1,20 @@
+x-nook:
+  name: "Hishtory server (LinuxServer.io)"
+  description: "A better shell history. It stores your shell history in context (what directory you ran the command in, whether it succeeded or failed, how long it took, etc). This is all stored locally and end-to-end encrypted for syncing to to all your other computers."
+  icon: "📦"
+services:
+  "hishtory-server":
+    image: "linuxserver/hishtory-server:0.335.20261204"
+    ports:
+      - target: 8080
+        published: 8080
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "HISHTORY_POSTGRES_DB": ""
+      "HISHTORY_SQLITE_DB": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

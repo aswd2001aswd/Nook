@@ -1,0 +1,20 @@
+x-nook:
+  name: "Spotube (LinuxServer.io)"
+  description: "An open source, cross-platform Spotify client compatible across multiple platforms utilizing Spotify's data API and YouTube, Piped. Video or JioSaavn as an audio source, eliminating the need for Spotify Premium"
+  icon: "📦"
+services:
+  "spotube":
+    image: "linuxserver/spotube:6.2.0"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

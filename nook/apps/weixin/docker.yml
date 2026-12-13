@@ -1,0 +1,20 @@
+x-nook:
+  name: "Weixin (LinuxServer.io)"
+  description: "(WeChat) is an instant messaging, social media, and mobile payment app developed by Tencent."
+  icon: "📦"
+services:
+  "weixin":
+    image: "linuxserver/weixin:version-f87dcb7d"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

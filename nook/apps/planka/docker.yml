@@ -1,0 +1,27 @@
+x-nook:
+  name: "Planka (LinuxServer.io)"
+  description: "An elegant open source project tracking tool."
+  icon: "📦"
+services:
+  "planka":
+    image: "linuxserver/planka:2.3.1"
+    ports:
+      - target: 1337
+        published: 1337
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "BASE_URL": ""
+      "DATABASE_URL": ""
+      "DEFAULT_ADMIN_EMAIL": ""
+      "DEFAULT_ADMIN_NAME": ""
+      "DEFAULT_ADMIN_PASSWORD": ""
+      "DEFAULT_ADMIN_USERNAME": ""
+      "DEFAULT_LANGUAGE": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "SECRET_KEY": ""
+      "TRUST_PROXY": ""
+      "TZ": "UTC"

@@ -1,0 +1,20 @@
+x-nook:
+  name: "Rpcs3 (LinuxServer.io)"
+  description: "A multi-platform open-source Sony PlayStation 3 emulator and debugger written in C++ for Windows, Linux, macOS and FreeBSD."
+  icon: "📦"
+services:
+  "rpcs3":
+    image: "linuxserver/rpcs3:version-build-33afa21ffc9df88724b54fe610661dff569353ef"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,24 @@
+x-nook:
+  name: "CodeX Docs"
+  icon: "📦"
+  icon_url: "https://camo.githubusercontent.com/e4be3f6ff9cc8e5df4e3b8c0cceb77534f10fcbc254e5b15d86d3d36d1c468b9/68747470733a2f2f636f6465782e736f2f7075626c69632f6170702f696d672f636f6465782d6c6f676f2e737667"
+  web_ui: "http://{host}:3000/"
+services:
+  "codex-docs":
+    image: "ghcr.io/codex-team/codex.docs:v2.1"
+    network_mode: "bridge"
+    ports:
+      - target: 3000
+        published: 3000
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/uploads"
+        target: "/usr/src/app/uploads"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/db"
+        target: "/usr/src/app/db"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/codex-docs-config.local.yaml"
+        target: "/usr/src/app/docs-config.yaml"
+    restart: "unless-stopped"

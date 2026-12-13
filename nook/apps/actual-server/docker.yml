@@ -1,0 +1,18 @@
+x-nook:
+  name: "Actual Budget"
+  icon: "📦"
+  icon_url: "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons@master/png/actual.png"
+  web_ui: "http://{host}:5006/"
+services:
+  "actual-server":
+    image: "actualbudget/actual-server:23.12.1"
+    network_mode: "bridge"
+    ports:
+      - target: 5006
+        published: 5006
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}"
+        target: "/data"
+    restart: "unless-stopped"

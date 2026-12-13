@@ -1,0 +1,29 @@
+x-nook:
+  name: "Hedgedoc (LinuxServer.io)"
+  description: "Gives you access to all your files wherever you are. HedgeDoc is a real-time, multi-platform collaborative markdown note editor. This means that you can write notes with other people on your desktop, tablet or even on the phone. You can sign-in via multiple auth providers like Facebook, Twitter, GitHub and many more on the homepage."
+  icon: "📦"
+services:
+  "hedgedoc":
+    image: "linuxserver/hedgedoc:1.12.3"
+    ports:
+      - target: 3000
+        published: 3000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "CMD_ALLOW_ORIGIN": ""
+      "CMD_DB_DIALECT": ""
+      "CMD_DOMAIN": ""
+      "CMD_PORT": ""
+      "CMD_PROTOCOL_USESSL": ""
+      "CMD_URL_ADDPORT": ""
+      "DB_HOST": ""
+      "DB_NAME": ""
+      "DB_PASS": ""
+      "DB_PORT": ""
+      "DB_USER": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

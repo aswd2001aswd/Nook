@@ -1,0 +1,18 @@
+x-nook:
+  name: "Raneto (LinuxServer.io)"
+  description: "is an open source Knowledgebase platform that uses static Markdown files to power your Knowledgebase."
+  icon: "📦"
+services:
+  "raneto":
+    image: "linuxserver/raneto:0.18.1"
+    ports:
+      - target: 3000
+        published: 3000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

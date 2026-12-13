@@ -1,0 +1,20 @@
+x-nook:
+  name: "Brave (LinuxServer.io)"
+  description: "A fast, private and secure web browser for PC, Mac and mobile."
+  icon: "📦"
+services:
+  "brave":
+    image: "linuxserver/brave:1.101.63"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,25 @@
+x-nook:
+  name: "Lazylibrarian (LinuxServer.io)"
+  description: "A program to follow authors and grab metadata for all your digital reading needs. It uses a combination of HardCover, OpenLibrary, Librarything, GoodReads, and optionally GoogleBooks as sources for author info and book info."
+  icon: "📦"
+services:
+  "lazylibrarian":
+    image: "linuxserver/lazylibrarian:version-156467e9"
+    ports:
+      - target: 5299
+        published: 5299
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/downloads"
+        target: "/downloads"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/books"
+        target: "/books"
+    environment:
+      "DOCKER_MODS": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,24 @@
+x-nook:
+  name: "Pylon"
+  description: "A web based integrated development environment built with Node. Js as a backend and with a supercharged JavaScript/HTML5 frontend, licensed under GPL version 3. This project originates from Cloud9 v2 project."
+  icon: "📦"
+services:
+  "pylon":
+    image: "linuxserver/pylon:2.10.0"
+    ports:
+      - target: 3131
+        published: 3131
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/code"
+        target: "/code"
+    environment:
+      "GITURL": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "PYPASS": ""
+      "PYUSER": ""
+      "TZ": "UTC"

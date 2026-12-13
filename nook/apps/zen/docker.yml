@@ -1,0 +1,20 @@
+x-nook:
+  name: "Zen (LinuxServer.io)"
+  description: "A free and open-source fork of Mozilla Firefox with a focus on privacy, customizability and design."
+  icon: "📦"
+services:
+  "zen":
+    image: "linuxserver/zen:1.25.1"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

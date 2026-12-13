@@ -1,0 +1,24 @@
+x-nook:
+  name: "Mylar3 (LinuxServer.io)"
+  description: "An automated Comic Book downloader (cbr/cbz) for use with NZB and torrents written in python. It supports SABnzbd, NZBGET, and many torrent clients in addition to DDL."
+  icon: "📦"
+services:
+  "mylar3":
+    image: "linuxserver/mylar3:0.11.0"
+    ports:
+      - target: 8090
+        published: 8090
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/comics"
+        target: "/comics"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/downloads"
+        target: "/downloads"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

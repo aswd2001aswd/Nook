@@ -1,0 +1,18 @@
+x-nook:
+  name: "Doplarr_rs (LinuxServer.io)"
+  description: "A Discord bot for requesting media through *arr backends, written in Rust."
+  icon: "📦"
+services:
+  "doplarr_rs":
+    image: "linuxserver/doplarr_rs:4.7.0"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

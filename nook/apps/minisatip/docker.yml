@@ -1,0 +1,21 @@
+x-nook:
+  name: "Minisatip (LinuxServer.io)"
+  description: "A multi-threaded satip server version 1. 2 that runs under Linux and it was tested with DVB-S, DVB-S2, DVB-T, DVB-T2, DVB-C, DVB-C2, ATSC and ISDB-T cards."
+  icon: "📦"
+services:
+  "minisatip":
+    image: "linuxserver/minisatip:2.0.226"
+    ports:
+      - target: 8875
+        published: 8875
+      - target: 554
+        published: 554
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "RUN_OPTS": ""
+      "TZ": "UTC"

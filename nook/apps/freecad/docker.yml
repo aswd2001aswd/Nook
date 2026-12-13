@@ -1,0 +1,20 @@
+x-nook:
+  name: "Freecad (LinuxServer.io)"
+  description: "A general-purpose parametric 3D computer-aided design (CAD) modeler and a building information modeling (BIM) software application with finite element method (FEM) support."
+  icon: "📦"
+services:
+  "freecad":
+    image: "linuxserver/freecad:26.3.20261204"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

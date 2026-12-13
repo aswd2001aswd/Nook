@@ -1,0 +1,18 @@
+x-nook:
+  name: "2FAuth"
+  icon: "📦"
+  icon_url: "https://user-images.githubusercontent.com/1289128/276442834-bdb528d0-78fa-4155-ba15-7165d88b9836.png"
+  web_ui: "http://{host}:8000/"
+services:
+  "2fauth":
+    image: "2fauth/2fauth:5.0.2"
+    network_mode: "bridge"
+    ports:
+      - target: 8000
+        published: 8000
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/2fauth"
+    restart: "unless-stopped"

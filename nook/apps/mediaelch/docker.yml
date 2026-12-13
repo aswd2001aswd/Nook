@@ -1,0 +1,20 @@
+x-nook:
+  name: "Mediaelch (LinuxServer.io)"
+  description: "A MediaManager for Kodi. Information about Movies, TV Shows, Concerts and Music are stored as nfo files. Fanarts are downloaded automatically from fanart. Tv. Using the nfo generator, MediaElch can be used with other MediaCenters as well."
+  icon: "📦"
+services:
+  "mediaelch":
+    image: "linuxserver/mediaelch:2.12.0"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

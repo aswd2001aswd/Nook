@@ -1,0 +1,28 @@
+x-nook:
+  name: "Openssh server (LinuxServer.io)"
+  description: "A sandboxed environment that allows ssh access without giving keys to the entire server. Giving ssh access via private key often means giving full access to the server. This container creates a limited and sandboxed environment that others can ssh into. The users only have access to the folders mapped and the processes running inside this container."
+  icon: "📦"
+services:
+  "openssh-server":
+    image: "linuxserver/openssh-server:version-10.3_p1-r2"
+    ports:
+      - target: 2222
+        published: 2222
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "LOG_STDOUT": ""
+      "PASSWORD_ACCESS": ""
+      "PGID": "1000"
+      "PUBLIC_KEY": ""
+      "PUBLIC_KEY_DIR": ""
+      "PUBLIC_KEY_FILE": ""
+      "PUBLIC_KEY_URL": ""
+      "PUID": "1000"
+      "SUDO_ACCESS": ""
+      "TZ": "UTC"
+      "USER_NAME": ""
+      "USER_PASSWORD": ""
+      "USER_PASSWORD_FILE": ""

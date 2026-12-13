@@ -1,0 +1,18 @@
+x-nook:
+  name: "Focalboard"
+  icon: "📦"
+  icon_url: "https://github.com/walkxcode/dashboard-icons/blob/main/png/focalboard.png?raw=true"
+  web_ui: "http://{host}:8000/"
+services:
+  "focalboard":
+    image: "mattermost/focalboard:7.11.4"
+    network_mode: "bridge"
+    ports:
+      - target: 8000
+        published: 8000
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/opt/focalboard/data"
+    restart: "unless-stopped"

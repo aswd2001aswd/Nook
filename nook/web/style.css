@@ -85,6 +85,12 @@ td.act { text-align: right; white-space: nowrap; }
   background: var(--panel); color: var(--ink); font: inherit;
 }
 .store-search-row input[type=search]:focus { outline: 2px solid var(--harbor); outline-offset: 1px; }
+.app-sources { margin: 20px 0; }
+.app-sources h2 { margin-bottom: 10px; }
+.app-source-list { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.app-source-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.app-source-row:last-child { border-bottom: 0; }
+.app-source-row .sub { overflow-wrap: anywhere; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 8px; }
 .card .ic { font-size: 28px; line-height: 1; }
 .card p { margin: 0; color: var(--muted); font-size: 14px; flex: 1; }

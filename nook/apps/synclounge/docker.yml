@@ -1,0 +1,16 @@
+x-nook:
+  name: "Synclounge (LinuxServer.io)"
+  description: "A third party tool that allows you to watch Plex in sync with your friends/family, wherever you are."
+  icon: "📦"
+services:
+  "synclounge":
+    image: "linuxserver/synclounge:5.2.35"
+    ports:
+      - target: 8088
+        published: 8088
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "AUTH_LIST": ""

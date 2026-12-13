@@ -1,0 +1,18 @@
+x-nook:
+  name: "Htpcmanager (LinuxServer.io)"
+  description: "A front end for many htpc related applications."
+  icon: "📦"
+services:
+  "htpcmanager":
+    image: "linuxserver/htpcmanager:version-26a641bf"
+    ports:
+      - target: 8085
+        published: 8085
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

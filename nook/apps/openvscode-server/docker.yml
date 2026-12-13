@@ -1,0 +1,25 @@
+x-nook:
+  name: "Openvscode server"
+  description: "Provides a version of VS Code that runs a server on a remote machine and allows access through a modern web browser."
+  icon: "📦"
+services:
+  "openvscode-server":
+    image: "linuxserver/openvscode-server:1.109.5"
+    ports:
+      - target: 3000
+        published: 3000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/casaos"
+        target: "/casaos"
+    environment:
+      "CONNECTION_SECRET": ""
+      "CONNECTION_TOKEN": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "SUDO_PASSWORD": ""
+      "SUDO_PASSWORD_HASH": ""
+      "TZ": "UTC"

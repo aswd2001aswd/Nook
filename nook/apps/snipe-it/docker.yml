@@ -1,0 +1,36 @@
+x-nook:
+  name: "Snipe it"
+  description: "Makes asset management easy. It was built by people solving real-world IT and asset management problems, and a solid UX has always been a top priority. Straightforward design and bulk actions mean getting things done faster."
+  icon: "📦"
+services:
+  "snipe-it":
+    image: "linuxserver/snipe-it:7.1.15"
+    ports:
+      - target: 8080
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "APP_DEBUG": ""
+      "APP_ENV": ""
+      "APP_FORCE_TLS": ""
+      "APP_KEY": ""
+      "APP_LOCALE": ""
+      "APP_URL": ""
+      "MAIL_ENV_ENCRYPTION": ""
+      "MAIL_ENV_FROM_ADDR": ""
+      "MAIL_ENV_FROM_NAME": ""
+      "MAIL_ENV_PASSWORD": ""
+      "MAIL_ENV_USERNAME": ""
+      "MAIL_PORT_587_TCP_ADDR": ""
+      "MAIL_PORT_587_TCP_PORT": ""
+      "MYSQL_DATABASE": ""
+      "MYSQL_PASSWORD": ""
+      "MYSQL_PORT_3306_TCP_ADDR": ""
+      "MYSQL_PORT_3306_TCP_PORT": ""
+      "MYSQL_USER": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

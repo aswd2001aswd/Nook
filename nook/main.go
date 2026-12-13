@@ -1,4 +1,4 @@
-// Nook: a small personal-cloud dashboard. Written from scratch; standard library only.
+// Nook: a small personal-cloud dashboard.
 package main
 
 import (
@@ -16,9 +16,6 @@ import (
 
 //go:embed web
 var webFS embed.FS
-
-//go:embed apps/*.json
-var builtinApps embed.FS
 
 var starterFolders = []string{"Documents", "Data", "Media"}
 
@@ -61,7 +58,7 @@ func main() {
 	flag.StringVar(&cfg.DataDir, "data", "./data", "directory for settings and app data")
 	flag.StringVar(&cfg.FilesRoot, "files", "./data/files", "root directory exposed by the file manager")
 	flag.StringVar(&cfg.DockerSock, "docker", "/var/run/docker.sock", "Docker socket path")
-	flag.StringVar(&cfg.AppsDir, "apps", "", "optional directory with extra app definitions (*.json)")
+	flag.StringVar(&cfg.AppsDir, "apps", "", "optional directory with extra apps (one subfolder per app, containing docker.yml)")
 	flag.Parse()
 
 	for _, d := range []string{cfg.DataDir, cfg.FilesRoot} {
@@ -112,8 +109,13 @@ func main() {
 	mux.HandleFunc("GET /api/containers/{id}/logs", p(docker.logsHandler))
 
 	mux.HandleFunc("GET /api/apps", p(apps.listHandler))
+	mux.HandleFunc("GET /api/app-sources", p(apps.appSourcesHandler))
+	mux.HandleFunc("POST /api/app-sources", p(apps.addAppSourceHandler))
+	mux.HandleFunc("DELETE /api/app-sources/{id}", p(apps.removeAppSourceHandler))
 	mux.HandleFunc("POST /api/apps/{id}/install", p(apps.installHandler))
 	mux.HandleFunc("GET /api/apps/{id}/install-progress", p(apps.installStatusHandler))
+	mux.HandleFunc("POST /api/apps/{id}/stack/{action}", p(apps.stackActionHandler))
+	mux.HandleFunc("DELETE /api/apps/{id}/stack", p(apps.stackRemoveHandler))
 
 	mux.HandleFunc("POST /api/compose/import", p(compose.importHandler))
 

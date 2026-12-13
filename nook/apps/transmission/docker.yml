@@ -1,0 +1,32 @@
+x-nook:
+  name: "Transmission (LinuxServer.io)"
+  description: "Designed for easy, powerful use. Transmission has the features you want from a BitTorrent client: encryption, a web interface, peer exchange, magnet links, DHT, µTP, UPnP and NAT-PMP port forwarding, webseed support, watch directories, tracker editing, global and per-torrent speed limits, and more."
+  icon: "📦"
+services:
+  "transmission":
+    image: "linuxserver/transmission:4.1.4"
+    ports:
+      - target: 9091
+        published: 9091
+      - target: 51413
+        published: 51413
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/downloads"
+        target: "/downloads"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/watch"
+        target: "/watch"
+    environment:
+      "HOST_WHITELIST": ""
+      "PASS": ""
+      "PEERPORT": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TRANSMISSION_WEB_HOME": ""
+      "TZ": "UTC"
+      "USER": ""
+      "WHITELIST": ""

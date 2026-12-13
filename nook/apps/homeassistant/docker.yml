@@ -1,0 +1,18 @@
+x-nook:
+  name: "Homeassistant (LinuxServer.io)"
+  description: "Open source home automation that puts local control and privacy first. Powered by a worldwide community of tinkerers and DIY enthusiasts. Perfect to run on a Raspberry Pi or a local server"
+  icon: "📦"
+services:
+  "homeassistant":
+    image: "linuxserver/homeassistant:2026.12.2"
+    ports:
+      - target: 8123
+        published: 8123
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,16 @@
+x-nook:
+  name: "Minetest"
+  description: "(server) is a near-infinite-world block sandbox game and a game engine, inspired by InfiniMiner, Minecraft, and the like."
+  icon: "📦"
+services:
+  "minetest":
+    image: "linuxserver/minetest:5.10.0"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config-.minetest"
+        target: "/config/.minetest"
+    environment:
+      "CLI_ARGS": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

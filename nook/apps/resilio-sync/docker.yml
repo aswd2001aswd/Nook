@@ -1,0 +1,26 @@
+x-nook:
+  name: "Resilio sync (LinuxServer.io)"
+  description: "(formerly BitTorrent Sync) uses the BitTorrent protocol to sync files and folders between all of your devices. There are both free and paid versions, this container supports both. There is an official sync image but we created this one as it supports user mapping to simplify permissions for volumes."
+  icon: "📦"
+services:
+  "resilio-sync":
+    image: "linuxserver/resilio-sync:3.1.2"
+    ports:
+      - target: 8888
+        published: 8888
+      - target: 55555
+        published: 55555
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/downloads"
+        target: "/downloads"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/sync"
+        target: "/sync"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

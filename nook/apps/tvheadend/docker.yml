@@ -1,0 +1,24 @@
+x-nook:
+  name: "Tvheadend (LinuxServer.io)"
+  description: "Works as a proxy server: is a TV streaming server and recorder for Linux, FreeBSD and Android supporting DVB-S, DVB-S2, DVB-C, DVB-T, ATSC, ISDB-T, IPTV, SAT>IP and HDHomeRun as input sources. Tvheadend offers the HTTP (VLC, MPlayer), HTSP (Kodi, Movian) and SAT>IP streaming. Multiple EPG sources are supported (over-the-air DVB and ATSC including OpenTV DVB extensions, XMLTV, PyXML)."
+  icon: "📦"
+services:
+  "tvheadend":
+    image: "linuxserver/tvheadend:version-8837853a"
+    ports:
+      - target: 9981
+        published: 9981
+      - target: 9982
+        published: 9982
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/recordings"
+        target: "/recordings"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "RUN_OPTS": ""
+      "TZ": "UTC"

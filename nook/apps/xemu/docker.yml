@@ -1,0 +1,20 @@
+x-nook:
+  name: "Xemu (LinuxServer.io)"
+  description: "A free and open-source application that emulates the original Microsoft Xbox game console, enabling people to play their original Xbox games on Windows, macOS, and Linux systems."
+  icon: "📦"
+services:
+  "xemu":
+    image: "linuxserver/xemu:0.8.134"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,24 @@
+x-nook:
+  name: "Sickchill"
+  description: "An Automatic Video Library Manager for TV Shows. It watches for new episodes of your favorite shows, and when they are posted it does its magic."
+  icon: "📦"
+services:
+  "sickchill":
+    image: "linuxserver/sickchill:2024.3.1"
+    ports:
+      - target: 8081
+        published: 8081
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/downloads"
+        target: "/downloads"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/tv"
+        target: "/tv"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

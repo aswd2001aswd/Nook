@@ -1,0 +1,23 @@
+x-nook:
+  name: "Qdirstat (LinuxServer.io)"
+  description: "Qt-based directory statistics: KDirStat without any KDE -- from the author of the original KDirStat."
+  icon: "📦"
+services:
+  "qdirstat":
+    image: "linuxserver/qdirstat:2.0.1"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/data"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,24 @@
+x-nook:
+  name: "Manyfold (LinuxServer.io)"
+  description: "An open source, self-hosted web application for managing a collection of 3D models, particularly focused on 3D printing."
+  icon: "📦"
+services:
+  "manyfold":
+    image: "linuxserver/manyfold:0.154.4"
+    ports:
+      - target: 3214
+        published: 3214
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/libraries"
+        target: "/libraries"
+    environment:
+      "DATABASE_URL": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "REDIS_URL": ""
+      "SECRET_KEY_BASE": ""
+      "TZ": "UTC"

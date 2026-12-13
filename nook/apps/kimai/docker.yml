@@ -1,0 +1,24 @@
+x-nook:
+  name: "Kimai (LinuxServer.io)"
+  description: "A professional grade time-tracking application, free and open-source. It handles use-cases of freelancers as well as companies with dozens or hundreds of users. Kimai was build to track your project times and ships with many advanced features, including but not limited to: JSON API, invoicing, data exports, multi-timer and punch-in punch-out mode, tagging, multi-user - multi-timezones - multi-language (over 30 translations existing. ), authentication via SAML/LDAP/Database, two-factor authentication (2FA) with TOTP, customizable role and team permissions, responsive design, user/customer/project specific rates, advanced search & filtering, money and time budgets, advanced reporting, support for plugins and so much more."
+  icon: "📦"
+services:
+  "kimai":
+    image: "linuxserver/kimai:2.74.0"
+    ports:
+      - target: 80
+        published: 80
+      - target: 443
+        published: 443
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "APP_SECRET": ""
+      "DATABASE_URL": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TRUSTED_HOSTS": ""
+      "TRUSTED_PROXIES": ""
+      "TZ": "UTC"

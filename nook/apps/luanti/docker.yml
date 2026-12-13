@@ -1,0 +1,16 @@
+x-nook:
+  name: "Luanti (LinuxServer.io)"
+  description: "(formerly Minetest) is an open source voxel game-creation platform with easy modding and game creation"
+  icon: "📦"
+services:
+  "luanti":
+    image: "linuxserver/luanti:5.18.1"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config-.minetest"
+        target: "/config/.minetest"
+    environment:
+      "CLI_ARGS": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

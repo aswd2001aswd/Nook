@@ -1,0 +1,27 @@
+x-nook:
+  name: "Librespeed (LinuxServer.io)"
+  description: "A very lightweight Speedtest implemented in Javascript, using XMLHttpRequest and Web Workers. No Flash, No Java, No Websocket, No Bullshit."
+  icon: "📦"
+services:
+  "librespeed":
+    image: "linuxserver/librespeed:6.3.2"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "CUSTOM_RESULTS": ""
+      "DB_HOSTNAME": ""
+      "DB_NAME": ""
+      "DB_PASSWORD": ""
+      "DB_PORT": ""
+      "DB_TYPE": ""
+      "DB_USERNAME": ""
+      "IPINFO_APIKEY": ""
+      "PASSWORD": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

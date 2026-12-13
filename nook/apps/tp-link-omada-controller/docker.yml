@@ -1,0 +1,35 @@
+x-nook:
+  name: "TP-Link Omada Controller"
+  icon: "📦"
+  icon_url: "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/omada.png"
+  web_ui: "http://{host}:8088/"
+services:
+  "tp-link-omada-controller":
+    image: "mbentley/omada-controller:5.13"
+    network_mode: "host"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/opt/tplink/EAPController/data"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/logs"
+        target: "/opt/tplink/EAPController/logs"
+    environment:
+      "MANAGE_HTTPS_PORT": "8043"
+      "MANAGE_HTTP_PORT": "8088"
+      "PGID": "508"
+      "PORTAL_HTTPS_PORT": "8843"
+      "PORTAL_HTTP_PORT": "8088"
+      "PORT_ADOPT_V1": "29812"
+      "PORT_APP_DISCOVERY": "27001"
+      "PORT_DISCOVERY": "29810"
+      "PORT_MANAGER_V1": "29811"
+      "PORT_MANAGER_V2": "29814"
+      "PORT_UPGRADE_V1": "29813"
+      "PUID": "508"
+      "SHOW_MONGODB_LOGS": "false"
+      "SHOW_SERVER_LOGS": "true"
+      "SSL_CERT_NAME": "tls.crt"
+      "SSL_KEY_NAME": "tls.key"
+      "TZ": "Etc/UTC"
+    restart: "unless-stopped"

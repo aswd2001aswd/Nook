@@ -1,0 +1,35 @@
+x-nook:
+  name: "Unifi network-application (LinuxServer.io)"
+  description: "The Unifi-network-application software is a powerful, enterprise wireless software engine ideal for high-density client deployments requiring low latency and high uptime performance."
+  icon: "📦"
+services:
+  "unifi-network-application":
+    image: "linuxserver/unifi-network-application:10.6.109"
+    ports:
+      - target: 8443
+        published: 8443
+      - target: 8080
+        published: 8080
+      - target: 8843
+        published: 8843
+      - target: 8880
+        published: 8880
+      - target: 6789
+        published: 6789
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "MEM_LIMIT": ""
+      "MEM_STARTUP": ""
+      "MONGO_AUTHSOURCE": ""
+      "MONGO_DBNAME": ""
+      "MONGO_HOST": ""
+      "MONGO_PASS": ""
+      "MONGO_PORT": ""
+      "MONGO_TLS": ""
+      "MONGO_USER": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

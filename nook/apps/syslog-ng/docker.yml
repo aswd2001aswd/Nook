@@ -1,0 +1,24 @@
+x-nook:
+  name: "Syslog ng (LinuxServer.io)"
+  description: "Allows you to flexibly collect, parse, classify, rewrite and correlate logs from across your infrastructure and store or route them to log analysis tools."
+  icon: "📦"
+services:
+  "syslog-ng":
+    image: "linuxserver/syslog-ng:4.11.0"
+    ports:
+      - target: 601
+        published: 6601
+      - target: 6514
+        published: 6514
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/var-log"
+        target: "/var/log"
+    environment:
+      "LOG_TO_STDOUT": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

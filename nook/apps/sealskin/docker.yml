@@ -1,0 +1,29 @@
+x-nook:
+  name: "Sealskin (LinuxServer.io)"
+  description: "A self-hosted browser isolation and remote application streaming platform. It runs desktop applications in isolated containers on a server you control and streams them to any browser or phone. Clients include a browser extension, mobile apps, and a web app served by the server itself. Each turns links, files, downloads, and text selections into something you open remotely instead of locally, so nothing from the web runs on the device in front of you."
+  icon: "📦"
+services:
+  "sealskin":
+    image: "linuxserver/sealskin:0.5.3"
+    ports:
+      - target: 8443
+        published: 8443
+      - target: 8000
+        published: 8000
+      - target: 8444
+        published: 8444
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/storage"
+        target: "/storage"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/var-run-docker.sock"
+        target: "/var/run/docker.sock"
+    environment:
+      "HOST_URL": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

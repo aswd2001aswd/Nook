@@ -1,0 +1,23 @@
+x-nook:
+  name: "Mailpit"
+  icon: "📦"
+  icon_url: "https://raw.githubusercontent.com/axllent/mailpit/831157a52e77415cf074331bb1a54f1cf7e3bfc6/server/ui/favicon.svg"
+  web_ui: "http://{host}:8025/"
+services:
+  "mailpit":
+    image: "axllent/mailpit:v1.12"
+    network_mode: "bridge"
+    ports:
+      - target: 8025
+        published: 8025
+        protocol: "tcp"
+      - target: 1025
+        published: 1025
+        protocol: "tcp"
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/data"
+    environment:
+      "TZ": "UTC"
+    restart: "unless-stopped"

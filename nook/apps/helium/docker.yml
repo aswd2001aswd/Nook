@@ -1,0 +1,21 @@
+x-nook:
+  name: "Helium (LinuxServer.io)"
+  description: "A Chromium-based web browser made for people, with love. Privacy-first with unbiased ad-blocking."
+  icon: "📦"
+services:
+  "helium":
+    image: "linuxserver/helium:0.23.1"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "HELIUM_CLI": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

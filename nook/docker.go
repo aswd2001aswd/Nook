@@ -73,17 +73,18 @@ func (d *Docker) call(method, path string, body, out any) error {
 }
 
 type Container struct {
-	ID            string              `json:"id"`
-	Name          string              `json:"name"`
-	Image         string              `json:"image"`
-	State         string              `json:"state"`
-	Status        string              `json:"status"`
-	Ports         []int               `json:"ports"` // published host ports
-	App           string              `json:"app,omitempty"`
-	AppDataFolder string              `json:"-"`
-	Created       int64               `json:"created"`
-	Resources     *ContainerResources `json:"resources,omitempty"`
-	ResourceError string              `json:"resource_error,omitempty"`
+	ID             string              `json:"id"`
+	Name           string              `json:"name"`
+	Image          string              `json:"image"`
+	State          string              `json:"state"`
+	Status         string              `json:"status"`
+	Ports          []int               `json:"ports"` // published host ports
+	App            string              `json:"app,omitempty"`
+	ComposeProject string              `json:"compose_project,omitempty"`
+	AppDataFolder  string              `json:"-"`
+	Created        int64               `json:"created"`
+	Resources      *ContainerResources `json:"resources,omitempty"`
+	ResourceError  string              `json:"resource_error,omitempty"`
 }
 
 type ContainerResources struct {
@@ -134,7 +135,8 @@ func (d *Docker) list() ([]Container, error) {
 	for _, c := range raw {
 		item := Container{
 			ID: c.ID[:12], Image: c.Image, State: c.State, Status: c.Status, Created: c.Created,
-			App: c.Labels["nook.app"], AppDataFolder: c.Labels["nook.app-data-folder"],
+			App: c.Labels["nook.app"], ComposeProject: c.Labels["com.docker.compose.project"],
+			AppDataFolder: c.Labels["nook.app-data-folder"],
 		}
 		if len(c.Names) > 0 {
 			item.Name = strings.TrimPrefix(c.Names[0], "/")

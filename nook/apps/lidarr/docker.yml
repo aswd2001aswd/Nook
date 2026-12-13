@@ -1,0 +1,24 @@
+x-nook:
+  name: "Lidarr (LinuxServer.io)"
+  description: "A music collection manager for Usenet and BitTorrent users. It can monitor multiple RSS feeds for new tracks from your favorite artists and will grab, sort and rename them. It can also be configured to automatically upgrade the quality of files already downloaded when a better quality format becomes available."
+  icon: "📦"
+services:
+  "lidarr":
+    image: "linuxserver/lidarr:3.1.6"
+    ports:
+      - target: 8686
+        published: 8686
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/music"
+        target: "/music"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/downloads"
+        target: "/downloads"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

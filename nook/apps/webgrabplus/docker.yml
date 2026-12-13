@@ -1,0 +1,21 @@
+x-nook:
+  name: "Webgrabplus (LinuxServer.io)"
+  description: "A multi-site incremental xmltv epg grabber. It collects tv-program guide data from selected tvguide sites for your favourite channels."
+  icon: "📦"
+services:
+  "webgrabplus":
+    image: "linuxserver/webgrabplus:5.6.1"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/data"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

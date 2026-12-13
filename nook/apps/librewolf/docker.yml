@@ -1,0 +1,21 @@
+x-nook:
+  name: "Librewolf (LinuxServer.io)"
+  description: "A custom and independent version of Firefox, with the primary goals of privacy, security and user freedom. LibreWolf also aims to remove all the telemetry, data collection and annoyances, as well as disabling anti-freedom features like DRM."
+  icon: "📦"
+services:
+  "librewolf":
+    image: "linuxserver/librewolf:161.0.1"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "LIBREWOLF_CLI": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

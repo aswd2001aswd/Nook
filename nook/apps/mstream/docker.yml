@@ -1,0 +1,21 @@
+x-nook:
+  name: "Mstream (LinuxServer.io)"
+  description: "A personal music streaming server. You can use mStream to stream your music from your home computer to any device, anywhere. There are mobile apps available for both Android and iPhone."
+  icon: "📦"
+services:
+  "mstream":
+    image: "linuxserver/mstream:6.35.1"
+    ports:
+      - target: 3000
+        published: 3000
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/music"
+        target: "/music"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

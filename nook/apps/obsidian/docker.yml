@@ -1,0 +1,20 @@
+x-nook:
+  name: "Obsidian (LinuxServer.io)"
+  description: "A note-taking app that lets you create, link, and organize your notes on your device, with hundreds of plugins and themes to customize your workflow. You can also publish your notes online, access them offline, and sync them securely with end-to-end encryption."
+  icon: "📦"
+services:
+  "obsidian":
+    image: "linuxserver/obsidian:1.15.1"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

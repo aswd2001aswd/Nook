@@ -1,0 +1,24 @@
+x-nook:
+  name: "Smokeping (LinuxServer.io)"
+  description: "Keeps track of your network latency. For a full example of what this application is capable of visit UCDavis."
+  icon: "📦"
+services:
+  "smokeping":
+    image: "linuxserver/smokeping:2.9.0"
+    ports:
+      - target: 80
+        published: 80
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/data"
+        target: "/data"
+    environment:
+      "CACHE_DIR": ""
+      "MASTER_URL": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "SHARED_SECRET": ""
+      "TZ": "UTC"

@@ -1,0 +1,20 @@
+x-nook:
+  name: "Dolphin (LinuxServer.io)"
+  description: "Lets you play GameCube and Wii games with various graphical enhancements and other features are available to improve your game experience."
+  icon: "📦"
+services:
+  "dolphin":
+    image: "linuxserver/dolphin:version-2609b"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

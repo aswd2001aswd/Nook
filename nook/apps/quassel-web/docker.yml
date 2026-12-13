@@ -1,0 +1,24 @@
+x-nook:
+  name: "Quassel web"
+  description: "A web client for Quassel. Note that a Quassel-Core instance is required, we have a container available here."
+  icon: "📦"
+services:
+  "quassel-web":
+    image: "linuxserver/quassel-web:version-019bfdc1"
+    ports:
+      - target: 64080
+        published: 64080
+      - target: 64443
+        published: 64443
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "QUASSEL_CORE": ""
+      "QUASSEL_HTTPS": ""
+      "QUASSEL_PORT": ""
+      "TZ": "UTC"
+      "URL_BASE": ""

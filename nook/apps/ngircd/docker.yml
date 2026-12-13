@@ -1,0 +1,18 @@
+x-nook:
+  name: "Ngircd (LinuxServer.io)"
+  description: "A free, portable and lightweight Internet Relay Chat server for small or private networks, developed under the GNU General Public License (GPL). It is easy to configure, can cope with dynamic IP addresses, and supports IPv6, SSL-protected connections as well as PAM for authentication. It is written from scratch and not based on the original IRCd."
+  icon: "📦"
+services:
+  "ngircd":
+    image: "linuxserver/ngircd:version-27-r1"
+    ports:
+      - target: 6667
+        published: 6667
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,0 +1,24 @@
+x-nook:
+  name: "Domoticz"
+  description: "A Home Automation System that lets you monitor and configure various devices like: Lights, Switches, various sensors/meters like Temperature, Rain, Wind, UV, Electra, Gas, Water and much more. Notifications/Alerts can be sent to any mobile device."
+  icon: "📦"
+services:
+  "domoticz":
+    image: "linuxserver/domoticz:2023.2.20231129"
+    ports:
+      - target: 8080
+        published: 8080
+      - target: 6144
+        published: 6144
+      - target: 1443
+        published: 1443
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "DBASE": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"
+      "WEBROOT": ""

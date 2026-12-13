@@ -1,0 +1,20 @@
+x-nook:
+  name: "Pydio cells (LinuxServer.io)"
+  description: "The nextgen file sharing platform for organizations. It is a full rewrite of the Pydio project using the Go language following a micro-service architecture."
+  icon: "📦"
+services:
+  "pydio-cells":
+    image: "linuxserver/pydio-cells:5.1.2"
+    ports:
+      - target: 8080
+        published: 8080
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "EXTERNALURL": ""
+      "PGID": "1000"
+      "PUID": "1000"
+      "SERVER_IP": ""
+      "TZ": "UTC"

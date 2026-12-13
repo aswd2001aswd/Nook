@@ -1,0 +1,20 @@
+x-nook:
+  name: "Mysql workbench (LinuxServer.io)"
+  description: "A unified visual tool for database architects, developers, and DBAs. MySQL Workbench provides data modeling, SQL development, and comprehensive administration tools for server configuration, user administration, backup, and much more."
+  icon: "📦"
+services:
+  "mysql-workbench":
+    image: "linuxserver/mysql-workbench:8.0.47"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

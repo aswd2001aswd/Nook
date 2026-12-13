@@ -1,0 +1,20 @@
+x-nook:
+  name: "Keepassxc (LinuxServer.io)"
+  description: "A free and open-source password manager. It started as a community fork of KeePassX (itself a cross-platform port of KeePass)."
+  icon: "📦"
+services:
+  "keepassxc":
+    image: "linuxserver/keepassxc:2.8.0"
+    ports:
+      - target: 3000
+        published: 3000
+      - target: 3001
+        published: 3001
+    volumes:
+      - type: bind
+        source: "${NOOK_APP_DATA:-./data}/config"
+        target: "/config"
+    environment:
+      "PGID": "1000"
+      "PUID": "1000"
+      "TZ": "UTC"

@@ -1,12 +1,48 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
+
+func TestUpdateCommandsUseDownloadedSourceDirectory(t *testing.T) {
+	var calls [][]string
+	manager := &UpdateManager{
+		run: func(_ context.Context, stdin, name string, args ...string) (string, error) {
+			if stdin != "" {
+				t.Fatalf("unexpected stdin for %s: %q", name, stdin)
+			}
+			calls = append(calls, append([]string{name}, args...))
+			if name == "git" {
+				return "abcdef123456\n", nil
+			}
+			return "", nil
+		},
+	}
+	ctx := context.Background()
+	gitDir := filepath.Join(t.TempDir(), "checkout")
+	revision, err := manager.downloadedRevision(ctx, gitDir)
+	if err != nil || revision != "abcdef123456" {
+		t.Fatalf("downloaded revision = %q, error = %v", revision, err)
+	}
+	sourceDir := filepath.Join(gitDir, "nook")
+	binaryPath := filepath.Join(gitDir, "nook-update")
+	if _, err := manager.buildDownloadedSource(ctx, sourceDir, binaryPath); err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{
+		{"git", "-C", gitDir, "rev-parse", "--short=12", "HEAD"},
+		{"go", "-C", sourceDir, "build", "-trimpath", "-ldflags", "-s -w", "-o", binaryPath, "."},
+	}
+	if !reflect.DeepEqual(calls, want) {
+		t.Fatalf("update commands = %#v, want %#v", calls, want)
+	}
+}
 
 func TestInstallBinaryReplacesDestination(t *testing.T) {
 	dir := t.TempDir()

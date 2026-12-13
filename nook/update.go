@@ -122,16 +122,15 @@ func (u *UpdateManager) runUpdate() {
 	}
 	u.setPhase("Building the updated Nook binary", stringsTrim(output))
 
-	commitOutput, err := u.run(ctx, tempDir, "git", "rev-parse", "--short=12", "HEAD")
+	commit, err := u.downloadedRevision(ctx, tempDir)
 	if err != nil {
 		u.finishError(fmt.Sprintf("Could not identify the downloaded Nook version: %v", err))
 		return
 	}
-	commit := stringsTrim(commitOutput)
 
 	binaryPath := filepath.Join(tempDir, "nook-update")
 	sourceDir := filepath.Join(tempDir, "nook")
-	output, err = u.run(ctx, sourceDir, "go", "build", "-trimpath", "-ldflags", "-s -w", "-o", binaryPath, ".")
+	output, err = u.buildDownloadedSource(ctx, sourceDir, binaryPath)
 	if err != nil {
 		u.finishError(fmt.Sprintf("Could not build the update: %v", err))
 		return
@@ -169,6 +168,18 @@ func (u *UpdateManager) runUpdate() {
 		Updated: true,
 	}
 	u.setStatus(status)
+}
+
+func (u *UpdateManager) downloadedRevision(ctx context.Context, sourceDir string) (string, error) {
+	output, err := u.run(ctx, "", "git", "-C", sourceDir, "rev-parse", "--short=12", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return stringsTrim(output), nil
+}
+
+func (u *UpdateManager) buildDownloadedSource(ctx context.Context, sourceDir, binaryPath string) (string, error) {
+	return u.run(ctx, "", "go", "-C", sourceDir, "build", "-trimpath", "-ldflags", "-s -w", "-o", binaryPath, ".")
 }
 
 func (u *UpdateManager) finishError(message string) {
